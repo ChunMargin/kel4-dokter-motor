@@ -1,0 +1,38 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Koleksi ringkasan harian dari ESP32-S3 (disimpan per hari, mis. docId: "2026-12-15")
+    match /daily_summary/{docId} {
+      // Dashboard membaca 7 dokumen terakhir secara real-time
+      allow read: if true;
+
+      // Validasi skema dasar saat ESP32-S3 / operator menulis dokumen ringkasan harian.
+      // Catatan: Untuk produksi penuh, batasi penulisan dengan Firebase Auth atau API token / Cloud Function.
+      allow create, update: if isValidDailySummary(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Koleksi riwayat hasil diagnosa AI Preskriptif (opsional untuk audit/log operator)
+    match /ai_diagnoses/{docId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasAll(['health_index', 'status', 'root_cause', 'action_items'])
+                    && request.resource.data.health_index is number
+                    && request.resource.data.health_index >= 0
+                    && request.resource.data.health_index <= 100
+                    && request.resource.data.status in ['NORMAL', 'WARNING', 'CRITICAL']
+                    && request.resource.data.action_items is list;
+      allow update, delete: if false;
+    }
+
+    function isValidDailySummary(data) {
+      return data.keys().hasAll(['date', 't_avg', 't_max', 'v_rms', 'i_avg'])
+        && data.date is string
+        && data.t_avg is number && data.t_avg >= -55 && data.t_avg <= 150
+        && data.t_max is number && data.t_max >= -55 && data.t_max <= 150
+        && data.v_rms is number && data.v_rms >= 0
+        && data.i_avg is number && data.i_avg >= 0;
+    }
+  }
+}

@@ -1,0 +1,25 @@
+# Dependencies & build output
+node_modules/
+dist/
+.vite/
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+serviceAccountKey.json
+firebase-debug.log
+firestore-debug.log
+.firebase/
+
+# PlatformIO firmware build & IDE artifacts (folder: firmware esp32-s3)
+firmware esp32-s3/.pio/
+firmware esp32-s3/.vscode/.browse.c_cpp.db*
+firmware esp32-s3/.vscode/c_cpp_properties.json
+firmware esp32-s3/.vscode/launch.json
+firmware esp32-s3/.vscode/ipch
+firmware esp32-s3/include/secrets.h
+
+# OS & editor
+.DS_Store
+Thumbs.db

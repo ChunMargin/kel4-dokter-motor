@@ -40,5 +40,6 @@ private:
   DallasTemperature _sensors[2];
   TempReading       _readings[2];
   uint32_t          _lastRequestMs;
+  uint32_t          _lastRescanMs[2];
   bool              _conversionPending;
 };

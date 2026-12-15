@@ -36,27 +36,31 @@ constexpr uint8_t DS18B20_2_PIN = 7; // GPIO 7  - Thermometer 2 (mis. stator / s
 // constexpr uint8_t BUZZER_PIN         = 17; // GPIO 17 (Alarm Buzzer)
 
 // ------------------------- Konfigurasi Serial -------------------------------
-constexpr uint32_t SERIAL_BAUD        = 115200;
-constexpr uint32_t REPORT_INTERVAL_MS = 1000;   // Cetak ringkasan ke Serial tiap 1 detik
-constexpr bool     DEFAULT_PLOTTER    = false;  // false = tabel rapi, true = CSV untuk Serial Plotter
+constexpr uint32_t SERIAL_BAUD             = 115200;
+constexpr uint32_t HEARTBEAT_INTERVAL_MS   = 5000;  // Ringkasan saat diam tiap 5 detik (0 = hanya cetak saat ada event)
+constexpr bool     DEFAULT_PLOTTER         = false; // false = event-driven responsif, true = CSV tiap 30ms untuk Plotter
 
 // ------------------------- Konfigurasi Piezo (ADC & RMS) --------------------
-constexpr uint8_t  ADC_BITS                 = 12;   // 0 - 4095
-constexpr uint16_t CALIBRATION_SAMPLES      = 400;  // ~800 ms saat kalibrasi diam
+constexpr uint8_t  ADC_BITS                 = 12;     // 0 - 4095
+constexpr float    ADC_VREF_APPROX_MV       = 3100.0f;// Perkiraan full-scale ADC_11db ESP32-S3 (mV)
+constexpr uint16_t CALIBRATION_SAMPLES      = 400;    // ~800 ms saat kalibrasi diam
 constexpr uint16_t CALIBRATION_DELAY_MS     = 2;
-constexpr uint16_t VIBRATION_WINDOW_MS      = 100;  // Jendela hitung RMS per batch (100 ms)
-constexpr uint16_t SAMPLE_INTERVAL_US       = 1000; // Target 1 kHz per pasangan channel (1000 us)
+constexpr uint16_t VIBRATION_WINDOW_MS      = 30;     // Jendela respons cepat (30 ms)
+constexpr uint16_t SAMPLE_INTERVAL_US       = 500;    // 2 kHz per pasangan channel (500 us)
+constexpr uint32_t PIEZO_EVENT_DEBOUNCE_MS  = 120;    // Jeda minimum antar event ketukan agar 1 ketukan tidak double-print
+constexpr float    PIEZO_RMS_CHANGE_MV      = 20.0f;  // Selisih AC RMS (mV) minimum untuk memicu update instan
 
-// Ambang batas delta ADC di atas noise baseline (kalibrasi awal untuk R1 = 10 kOhm)
+// Ambang batas delta AC ADC di atas noise baseline diam (kalibrasi awal untuk R1 = 10 kOhm)
 constexpr int PIEZO_THRESHOLD_HALUS_ADC  = 45;
 constexpr int PIEZO_THRESHOLD_SEDANG_ADC = 350;
 constexpr int PIEZO_THRESHOLD_KERAS_ADC  = 1200;
 constexpr int PIEZO_OVER_LIMIT_MV        = 3000; // Peringatan sinyal mendekati batas atas ADC (~3.1-3.3V)
 
 // ------------------------- Konfigurasi DS18B20 ------------------------------
-constexpr uint8_t  DS18B20_RESOLUTION_BITS = 12;   // 9..12 bit (12 bit = 0.0625 C)
-constexpr uint32_t DS18B20_CONV_TIME_MS    = 750;  // Waktu konversi maksimum untuk 12-bit
-constexpr float    TEMP_WARN_C             = 40.0f; // Batas Normal -> Hangat/Waspada (sesuai rancangan)
-constexpr float    TEMP_HIGH_C             = 50.0f; // Batas Panas (sesuai rancangan Fuzzy)
+constexpr uint8_t  DS18B20_RESOLUTION_BITS  = 12;    // 9..12 bit (12 bit = 0.0625 C)
+constexpr uint32_t DS18B20_CONV_TIME_MS     = 750;   // Waktu konversi maksimum untuk 12-bit
+constexpr float    TEMP_CHANGE_THRESHOLD_C  = 0.25f; // Cetak instan jika suhu berubah >= 0.25 C
+constexpr float    TEMP_WARN_C              = 40.0f; // Batas Normal -> Hangat/Waspada (sesuai rancangan)
+constexpr float    TEMP_HIGH_C              = 50.0f; // Batas Panas (sesuai rancangan Fuzzy)
 
 } // namespace AppConfig

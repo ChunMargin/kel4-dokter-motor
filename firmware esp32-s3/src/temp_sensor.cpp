@@ -5,6 +5,7 @@ DualTempMonitor::DualTempMonitor(uint8_t pin1, uint8_t pin2)
     : _wire{OneWire(pin1), OneWire(pin2)},
       _sensors{DallasTemperature(&_wire[0]), DallasTemperature(&_wire[1])},
       _lastRequestMs(0),
+      _lastRescanMs{0, 0},
       _conversionPending(false) {
   for (uint8_t ch = 0; ch < 2; ch++) {
     _readings[ch] = {false, NAN, NAN, NAN};
@@ -36,15 +37,21 @@ void DualTempMonitor::begin(uint8_t resolutionBits) {
 
 void DualTempMonitor::readChannel(uint8_t ch) {
   if (_sensors[ch].getDeviceCount() == 0) {
-    // Coba scan ulang jika kabel baru dipasang di breadboard
-    _sensors[ch].begin();
+    // Scan ulang maks tiap 5 detik jika kabel belum dipasang agar tidak memblokir loop 30ms
+    const uint32_t now = millis();
+    if (now - _lastRescanMs[ch] >= 5000) {
+      _lastRescanMs[ch] = now;
+      _sensors[ch].begin();
+      if (_sensors[ch].getDeviceCount() > 0) {
+        _sensors[ch].setResolution(AppConfig::DS18B20_RESOLUTION_BITS);
+        _sensors[ch].setWaitForConversion(false);
+      }
+    }
     if (_sensors[ch].getDeviceCount() == 0) {
       _readings[ch].connected = false;
       _readings[ch].tempC     = NAN;
       return;
     }
-    _sensors[ch].setResolution(AppConfig::DS18B20_RESOLUTION_BITS);
-    _sensors[ch].setWaitForConversion(false);
   }
 
   const float t = _sensors[ch].getTempCByIndex(0);

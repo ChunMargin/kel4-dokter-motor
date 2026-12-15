@@ -29,7 +29,7 @@ export default function LlamaSettingsModal({
     setTestResult(null);
     const res = await testLlamaConnection(form);
     setTestResult(res);
-    if (res.ok && res.modelIds?.length && form.model === 'local-model') {
+    if (res.ok && res.modelIds?.length && (!form.model || form.model === 'local-model')) {
       setForm((prev) => ({ ...prev, model: res.modelIds[0] }));
     }
     setTesting(false);
@@ -40,19 +40,25 @@ export default function LlamaSettingsModal({
       setForm((prev) => ({
         ...prev,
         endpoint: '/api/llm/v1/chat/completions',
-        model: 'local-model',
+        model: 'nemotron-3.5-bolt-e4b-q4_k_m',
+        maxTokens: 1024,
+        enableThinking: false,
       }));
     } else if (preset === 'ollama') {
       setForm((prev) => ({
         ...prev,
         endpoint: 'http://127.0.0.1:11434/v1/chat/completions',
         model: 'llama3.1',
+        maxTokens: 1024,
+        enableThinking: false,
       }));
     } else if (preset === 'lmstudio') {
       setForm((prev) => ({
         ...prev,
         endpoint: 'http://127.0.0.1:1234/v1/chat/completions',
         model: 'local-model',
+        maxTokens: 1024,
+        enableThinking: false,
       }));
     }
   };
@@ -61,7 +67,12 @@ export default function LlamaSettingsModal({
     e.preventDefault();
     onSave({
       ...form,
-      temperature: Number(form.temperature) || 0.15,
+      temperature: Number.isFinite(Number(form.temperature)) ? Number(form.temperature) : 0.15,
+      maxTokens:
+        Number.isFinite(Number(form.maxTokens)) && Number(form.maxTokens) > 0
+          ? Math.round(Number(form.maxTokens))
+          : 1024,
+      enableThinking: Boolean(form.enableThinking),
     });
     onClose();
   };
@@ -165,6 +176,38 @@ export default function LlamaSettingsModal({
             </div>
           </div>
 
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-300">
+                Max Tokens Output
+              </label>
+              <input
+                type="number"
+                step="128"
+                min="256"
+                max="4096"
+                value={form.maxTokens ?? 1024}
+                onChange={(e) => setForm({ ...form, maxTokens: e.target.value })}
+                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-col justify-end">
+              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.enableThinking)}
+                  onChange={(e) => setForm({ ...form, enableThinking: e.target.checked })}
+                  className="h-3.5 w-3.5 accent-cyan-500"
+                />
+                <span>Mode Thinking / Reasoning</span>
+              </label>
+              <p className="mt-1 text-[10px] text-slate-500">
+                Disarankan nonaktif untuk model reasoning (Nemotron/Qwen3) agar JSON cepat &amp; tidak terpotong.
+              </p>
+            </div>
+          </div>
+
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-300">
               Bearer API Key (Opsional)
@@ -203,6 +246,7 @@ export default function LlamaSettingsModal({
                       {testResult.modelIds?.length
                         ? `Model: ${testResult.modelIds.join(', ')}`
                         : 'Server siap'}
+                      {testResult.contextSize ? ` (ctx ${testResult.contextSize})` : ''}
                     </span>
                   </>
                 ) : (

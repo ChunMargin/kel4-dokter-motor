@@ -28,12 +28,20 @@ Buka `http://localhost:5173`.
 
 Saat repository ini di-clone di komputer yang menjalankan Local LLaMA Server:
 
-### Opsi A — `llama.cpp` (`llama-server`, default port `8080`)
-Jalankan server model GGUF:
+### Opsi A — `llama.cpp` (`llama-server`, default port `8080` — Rekomendasi PC Server)
+Pada PC server Linux dengan `systemd` + `llama-cli` (AMD RX 6600 Vulkan):
 ```bash
-./llama-server -m /path/to/model.gguf --host 127.0.0.1 --port 8080
+llama-cli start
+llama-cli status
+./scripts/check-llama.sh
 ```
-Dashboard sudah menyediakan proxy Vite di `/api/llm` → `http://127.0.0.1:8080`, sehingga tidak terkena error CORS saat menjalankan `npm run dev`.
+Atau jalankan manual model GGUF:
+```bash
+./llama-server -m /path/to/model.gguf --host 127.0.0.1 --port 8080 -ngl 99
+```
+Dashboard sudah menyediakan proxy Vite di `/api/llm` → `http://127.0.0.1:8080`, sehingga tidak terkena error CORS saat menjalankan `npm run dev`. Untuk model *reasoning* seperti `Nemotron-3.5-Bolt-E4B`, pastikan `VITE_LLAMA_ENABLE_THINKING=false` dan `VITE_LLAMA_MAX_TOKENS=1024` pada `.env.local`.
+
+Panduan lengkap setup hardware, optimasi Vulkan, manajemen model, benchmark, dan troubleshooting tersedia di [`docs/LLAMA_SERVER_SETUP.md`](docs/LLAMA_SERVER_SETUP.md).
 
 ### Opsi B — Ollama (`port 11434`) / LM Studio (`port 1234`)
 Ubah `VITE_LLAMA_PROXY_TARGET=http://127.0.0.1:11434` pada `.env.local` (atau langsung pilih preset **Ollama / LM Studio** di menu **Pengaturan Server** pada dashboard).

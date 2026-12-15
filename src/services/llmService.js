@@ -10,11 +10,17 @@
 const STORAGE_KEY = 'kel4_llama_settings_v1';
 
 export function getDefaultLlamaConfig() {
+  const rawEnableThinking = String(
+    import.meta.env.VITE_LLAMA_ENABLE_THINKING ?? 'false'
+  ).toLowerCase();
+
   return {
     endpoint: import.meta.env.VITE_LLAMA_ENDPOINT || '/api/llm/v1/chat/completions',
-    model: import.meta.env.VITE_LLAMA_MODEL || 'local-model',
+    model: import.meta.env.VITE_LLAMA_MODEL || 'nemotron-3.5-bolt-e4b-q4_k_m',
     apiKey: import.meta.env.VITE_LLAMA_API_KEY || '',
     temperature: Number(import.meta.env.VITE_LLAMA_TEMPERATURE ?? 0.15),
+    maxTokens: Number(import.meta.env.VITE_LLAMA_MAX_TOKENS ?? 1024),
+    enableThinking: rawEnableThinking === 'true',
   };
 }
 
@@ -23,7 +29,22 @@ export function loadLlamaConfig() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaults;
-    return { ...defaults, ...JSON.parse(raw) };
+    const saved = JSON.parse(raw);
+    return {
+      ...defaults,
+      ...saved,
+      temperature: Number.isFinite(Number(saved.temperature))
+        ? Number(saved.temperature)
+        : defaults.temperature,
+      maxTokens:
+        Number.isFinite(Number(saved.maxTokens)) && Number(saved.maxTokens) > 0
+          ? Number(saved.maxTokens)
+          : defaults.maxTokens,
+      enableThinking:
+        typeof saved.enableThinking === 'boolean'
+          ? saved.enableThinking
+          : defaults.enableThinking,
+    };
   } catch {
     return defaults;
   }
@@ -79,7 +100,11 @@ function extractJsonFromText(rawText) {
     throw new Error('Respons model kosong.');
   }
 
-  const trimmed = rawText.trim();
+  // Hapus blok <think>...</think> jika model mengeluarkan reasoning inline
+  const trimmed = rawText.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
+  if (!trimmed) {
+    throw new Error('Respons model kosong setelah memisahkan blok thinking.');
+  }
   try {
     return JSON.parse(trimmed);
   } catch {
@@ -146,15 +171,17 @@ export async function testLlamaConnection(config) {
       const res = await fetch(url, { method: 'GET', headers });
       if (res.ok) {
         let modelIds = [];
+        let contextSize = null;
         try {
           const body = await res.json();
           if (Array.isArray(body?.data)) {
             modelIds = body.data.map((m) => m.id).filter(Boolean);
+            contextSize = body.data[0]?.meta?.n_ctx ?? null;
           }
         } catch {
           // /health pada llama-server bisa berupa {"status":"ok"} tanpa data[]
         }
-        return { ok: true, url, modelIds };
+        return { ok: true, url, modelIds, contextSize };
       }
       lastErr = `HTTP ${res.status}`;
     } catch (err) {
@@ -182,10 +209,16 @@ export async function requestLlamaDiagnosis(dailyRows, config) {
     headers.Authorization = `Bearer ${config.apiKey}`;
   }
 
+  const maxTokens =
+    Number.isFinite(Number(config.maxTokens)) && Number(config.maxTokens) > 0
+      ? Math.round(Number(config.maxTokens))
+      : 1024;
+  const enableThinking = Boolean(config.enableThinking);
+
   const payload = {
     model: config.model || 'local-model',
     temperature: Number.isFinite(Number(config.temperature)) ? Number(config.temperature) : 0.15,
-    max_tokens: 512,
+    max_tokens: maxTokens,
     response_format: { type: 'json_object' },
     messages: [
       { role: 'system', content: systemPrompt },
@@ -193,12 +226,33 @@ export async function requestLlamaDiagnosis(dailyRows, config) {
     ],
   };
 
+  // Untuk llama.cpp (llama-server) dengan model reasoning seperti Nemotron/Qwen3,
+  // matikan thinking agar output JSON cepat, singkat, dan tidak menghabiskan max_tokens.
+  if (!enableThinking) {
+    payload.chat_template_kwargs = { enable_thinking: false };
+  }
+
   const startedAt = performance.now();
-  const res = await fetch(config.endpoint, {
+  let res = await fetch(config.endpoint, {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
   });
+
+  // Fallback otomatis jika server OpenAI-compatible lain menolak field chat_template_kwargs
+  if (res.status === 400 && payload.chat_template_kwargs) {
+    const errPreview = await res.text().catch(() => '');
+    if (/chat_template_kwargs/i.test(errPreview)) {
+      const { chat_template_kwargs: _ignored, ...fallbackPayload } = payload;
+      res = await fetch(config.endpoint, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(fallbackPayload),
+      });
+    } else {
+      throw new Error(`Local LLaMA Server error (HTTP 400): ${errPreview || res.statusText}`);
+    }
+  }
 
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
@@ -206,10 +260,16 @@ export async function requestLlamaDiagnosis(dailyRows, config) {
   }
 
   const data = await res.json();
-  const rawContent =
-    data?.choices?.[0]?.message?.content ??
-    data?.content ??
-    '';
+  const choice = data?.choices?.[0];
+  const rawContent = choice?.message?.content ?? data?.content ?? '';
+  const reasoningContent = choice?.message?.reasoning_content ?? '';
+  const finishReason = choice?.finish_reason ?? '';
+
+  if (!rawContent && finishReason === 'length' && reasoningContent) {
+    throw new Error(
+      `Output JSON terpotong karena batas max_tokens (${maxTokens}) habis dipakai proses reasoning model. Nonaktifkan "Mode Thinking" atau naikkan Max Tokens di Pengaturan Server.`
+    );
+  }
 
   const parsed = extractJsonFromText(rawContent);
   const diagnosis = normalizeDiagnosis(parsed);
@@ -218,7 +278,12 @@ export async function requestLlamaDiagnosis(dailyRows, config) {
   return {
     diagnosis,
     rawContent,
+    reasoningContent,
     latencyMs,
+    tokensPerSecond: Number.isFinite(Number(data?.timings?.predicted_per_second))
+      ? Number(data.timings.predicted_per_second.toFixed(1))
+      : null,
+    usage: data?.usage || null,
     source: 'local-llama',
     model: data?.model || config.model,
     promptPreview: { systemPrompt, userPrompt },

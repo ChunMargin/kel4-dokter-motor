@@ -104,8 +104,12 @@ export default function PrescriptivePanel({
               Panel Rekomendasi Preskriptif (Local LLaMA AI)
             </h2>
             <p className="text-xs text-slate-400">
-              Korelasi silang 7 hari (Suhu, RMS Getaran, Arus) + ISO 20816-1 • Endpoint:{' '}
+              Korelasi silang 7 hari (Suhu, RMS Getaran, Arus) + ISO 20816-1 • Model:{' '}
               <code className="rounded bg-slate-800 px-1.5 py-0.5 text-cyan-300">
+                {llamaConfig.model}
+              </code>{' '}
+              • Endpoint:{' '}
+              <code className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-300">
                 {llamaConfig.endpoint}
               </code>{' '}
               • Temp: <span className="font-mono text-slate-300">{llamaConfig.temperature}</span>
@@ -189,6 +193,7 @@ export default function PrescriptivePanel({
                 </div>
                 <div className="text-[11px] text-slate-500">
                   Model: <span className="font-mono">{result.model}</span> • {result.latencyMs} ms
+                  {result.tokensPerSecond ? ` • ${result.tokensPerSecond} tok/s` : ''}
                 </div>
               </div>
             </div>

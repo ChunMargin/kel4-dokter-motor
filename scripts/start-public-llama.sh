@@ -4,12 +4,14 @@
 # model secara live di terminal.
 #
 # Penggunaan:
-#   ./scripts/start-public-llama.sh            # Nyalakan + cek tunnel + tampilkan respon AI live
-#   ./scripts/start-public-llama.sh --test     # Sama + jalankan 1 uji diagnosa via tunnel dulu
-#   ./scripts/start-public-llama.sh --watch    # Langsung tampilkan respon AI live di terminal
-#   ./scripts/start-public-llama.sh --no-watch # Nyalakan + cek tunnel lalu keluar (tanpa monitor)
-#   ./scripts/start-public-llama.sh --status   # Cek status saja lalu keluar
-#   ./scripts/start-public-llama.sh --stop     # Matikan llama-server
+#   ./scripts/start-public-llama.sh                  # Nyalakan + cek tunnel + tampilkan respon AI live
+#   ./scripts/start-public-llama.sh --restart        # Restart llama-server (muat ulang model/config) + pantau live
+#   ./scripts/start-public-llama.sh --model <id|nama># Ganti model aktif via llama-cli lalu cek tunnel + pantau live
+#   ./scripts/start-public-llama.sh --test           # Sama + jalankan 1 uji diagnosa via tunnel dulu
+#   ./scripts/start-public-llama.sh --watch          # Langsung tampilkan respon AI live di terminal
+#   ./scripts/start-public-llama.sh --no-watch       # Nyalakan/restart + cek tunnel lalu keluar (tanpa monitor)
+#   ./scripts/start-public-llama.sh --status         # Cek status saja lalu keluar
+#   ./scripts/start-public-llama.sh --stop           # Matikan llama-server
 # ==============================================================================
 set -euo pipefail
 
@@ -50,11 +52,25 @@ API_KEY="${VITE_LLAMA_API_KEY:-}"
 MODE="start"
 RUN_INFERENCE_TEST=false
 WATCH_RESPONSES=true
+FORCE_RESTART=false
+SWITCH_MODEL=""
 
-for arg in "$@"; do
+while [ $# -gt 0 ]; do
+  arg="$1"
   case "$arg" in
     --test)
       RUN_INFERENCE_TEST=true
+      ;;
+    --restart)
+      FORCE_RESTART=true
+      ;;
+    --model)
+      shift
+      if [ $# -eq 0 ]; then
+        echo "ERROR: --model membutuhkan argumen (index atau nama model)." >&2
+        exit 1
+      fi
+      SWITCH_MODEL="$1"
       ;;
     --watch|--logs)
       MODE="watch"
@@ -72,7 +88,7 @@ for arg in "$@"; do
       WATCH_RESPONSES=false
       ;;
     -h|--help)
-      sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *)
@@ -80,6 +96,7 @@ for arg in "$@"; do
       exit 1
       ;;
   esac
+  shift
 done
 
 watch_model_responses() {
@@ -277,10 +294,16 @@ if [ "$MODE" = "stop" ]; then
   exit 0
 fi
 
-# 1. Pastikan llama-server berjalan (kecuali mode --status)
+# 1. Pastikan llama-server berjalan (atau ganti model / restart jika diminta)
 if [ "$MODE" = "start" ]; then
   echo "[1/4] Memastikan service llama-server aktif..."
-  if systemctl --user is-active --quiet llama-server.service 2>/dev/null; then
+  if [ -n "$SWITCH_MODEL" ]; then
+    echo "  Beralih model aktif ke '$SWITCH_MODEL' via llama-cli..."
+    llama-cli use "$SWITCH_MODEL"
+  elif [ "$FORCE_RESTART" = true ]; then
+    echo "  Menjalankan 'llama-cli restart' untuk memuat ulang model & konfigurasi..."
+    llama-cli restart
+  elif systemctl --user is-active --quiet llama-server.service 2>/dev/null; then
     echo "  llama-server.service sudah berjalan (active)."
   else
     echo "  llama-server.service belum aktif, menjalankan 'llama-cli start'..."
@@ -362,17 +385,22 @@ if [ -n "$API_KEY" ]; then
 fi
 
 MODELS_JSON="$(curl -fsS --max-time 10 "${AUTH_ARGS[@]}" "$PUBLIC_URL/v1/models")"
-python3 - "$MODELS_JSON" <<'PY'
+ACTIVE_MODEL_ID="$(python3 - "$MODELS_JSON" <<'PY'
 import json, sys
 data = json.loads(sys.argv[1])
 models = data.get("data", [])
 if not models:
-    print("  Publik models : tidak ada model terdeteksi")
+    print("  Publik models : tidak ada model terdeteksi", file=sys.stderr)
 else:
     for m in models:
         n_ctx = m.get("meta", {}).get("n_ctx", "?")
-        print(f"  Publik models : id={m.get('id')} | n_ctx={n_ctx}")
+        print(f"  Publik models : id={m.get('id')} | n_ctx={n_ctx}", file=sys.stderr)
+    print(models[0].get("id", ""))
 PY
+)"
+if [ "$MODE" = "start" ]; then
+  llama-cli status || true
+fi
 
 # 4. Verifikasi CORS preflight dari Firebase Hosting origin
 echo "[4/4] Memverifikasi header CORS untuk $CORS_ORIGIN..."
@@ -393,12 +421,17 @@ fi
 if [ "$RUN_INFERENCE_TEST" = true ]; then
   echo ""
   echo "[Bonus] Menjalankan uji end-to-end inferensi AI lewat URL publik..."
-  LLAMA_CHECK_TARGET="$PUBLIC_URL" "$SCRIPT_DIR/check-llama.sh"
+  LLAMA_CHECK_TARGET="$PUBLIC_URL" \
+  LLAMA_CHECK_MODEL="${ACTIVE_MODEL_ID:-qwen3.5-9b-ud-q4_k_xl}" \
+  LLAMA_CHECK_MAX_TOKENS="8000" \
+  LLAMA_CHECK_ENABLE_THINKING="true" \
+  "$SCRIPT_DIR/check-llama.sh"
 fi
 
 echo ""
 echo "======================================================================"
 echo "  SIAP DIGUNAKAN DARI SEGALA JARINGAN!"
+echo "  Model Aktif       : ${ACTIVE_MODEL_ID:-unknown}"
 echo "  Endpoint Dashboard:"
 echo "    $PUBLIC_URL/v1/chat/completions"
 echo "======================================================================"

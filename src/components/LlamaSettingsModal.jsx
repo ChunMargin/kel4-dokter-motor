@@ -40,7 +40,7 @@ export default function LlamaSettingsModal({
       setForm((prev) => ({
         ...prev,
         endpoint: '/api/llm/v1/chat/completions',
-        model: 'nemotron-3.5-bolt-e4b-q4_k_m',
+        model: 'qwen3.5-9b-ud-q4_k_xl',
 maxTokens: 8192,
         enableThinking: false,
       }));

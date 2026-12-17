@@ -17,7 +17,7 @@ export function getDefaultLlamaConfig() {
 
   return {
     endpoint: import.meta.env.VITE_LLAMA_ENDPOINT || '/api/llm/v1/chat/completions',
-    model: import.meta.env.VITE_LLAMA_MODEL || 'nemotron-3.5-bolt-e4b-q4_k_m',
+    model: import.meta.env.VITE_LLAMA_MODEL || 'qwen3.5-9b-ud-q4_k_xl',
     apiKey: import.meta.env.VITE_LLAMA_API_KEY || '',
     temperature: Number(import.meta.env.VITE_LLAMA_TEMPERATURE ?? 0.15),
 maxTokens: Number(import.meta.env.VITE_LLAMA_MAX_TOKENS ?? 8192),

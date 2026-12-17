@@ -83,6 +83,7 @@ function HealthGauge({ score, status }) {
 export default function PrescriptivePanel({
   result,
   loading,
+  streamProgress,
   error,
   llamaConfig,
   onRunLlama,
@@ -217,6 +218,37 @@ export default function PrescriptivePanel({
         </div>
       )}
 
+      {loading && (
+        <div className="mt-4 rounded-xl border border-cyan-500/30 bg-slate-950/70 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 font-medium text-cyan-300">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-cyan-400" />
+              <span>
+                {streamProgress?.phase === 'json'
+                  ? 'Menyusun JSON diagnosa preskriptif...'
+                  : streamProgress?.phase === 'thinking'
+                  ? 'AI sedang melakukan penalaran ISO 20816 (SSE streaming)...'
+                  : 'Menghubungkan & memproses prompt di LLaMA Server...'}
+              </span>
+            </div>
+            <span className="font-mono text-[11px] text-slate-400">
+              {((streamProgress?.elapsedMs || 0) / 1000).toFixed(1)} dtk
+              {streamProgress?.reasoningChars
+                ? ` • reasoning ${streamProgress.reasoningChars} kar`
+                : ''}
+              {streamProgress?.contentChars
+                ? ` • JSON ${streamProgress.contentChars} kar`
+                : ''}
+            </span>
+          </div>
+          {(streamProgress?.reasoningText || streamProgress?.contentText) && (
+            <pre className="mt-2.5 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] text-slate-300">
+              {streamProgress.contentText || streamProgress.reasoningText}
+            </pre>
+          )}
+        </div>
+      )}
+
       {!diagnosis && !loading && (
         <div className="mt-5 rounded-xl border border-dashed border-slate-800 bg-slate-950/40 p-6 text-center">
           <Cpu className="mx-auto h-8 w-8 text-slate-500" />
@@ -299,22 +331,34 @@ export default function PrescriptivePanel({
             </button>
 
             {showInspector && (
-              <div className="grid grid-cols-1 gap-3 border-t border-slate-800 p-4 lg:grid-cols-2">
-                <div>
-                  <div className="mb-1 text-[11px] font-semibold text-slate-400">
-                    Structured Prompt (System + 7-Day Payload)
+              <div className="space-y-3 border-t border-slate-800 p-4">
+                {result.reasoningContent && (
+                  <div>
+                    <div className="mb-1 text-[11px] font-semibold text-amber-300">
+                      Proses Penalaran (Thinking Trace)
+                    </div>
+                    <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-950 p-3 text-[11px] text-slate-300">
+                      {result.reasoningContent}
+                    </pre>
                   </div>
-                  <pre className="max-h-56 overflow-auto rounded-lg bg-slate-950 p-3 text-[11px] text-slate-300">
-                    {`${result.promptPreview?.systemPrompt || ''}\n\n---\n\n${result.promptPreview?.userPrompt || ''}`}
-                  </pre>
-                </div>
-                <div>
-                  <div className="mb-1 text-[11px] font-semibold text-slate-400">
-                    JSON Output dari Model
+                )}
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                  <div>
+                    <div className="mb-1 text-[11px] font-semibold text-slate-400">
+                      Structured Prompt (System + 7-Day Payload)
+                    </div>
+                    <pre className="max-h-56 overflow-auto rounded-lg bg-slate-950 p-3 text-[11px] text-slate-300">
+                      {`${result.promptPreview?.systemPrompt || ''}\n\n---\n\n${result.promptPreview?.userPrompt || ''}`}
+                    </pre>
                   </div>
-                  <pre className="max-h-56 overflow-auto rounded-lg bg-slate-950 p-3 text-[11px] text-cyan-300">
-                    {result.rawContent}
-                  </pre>
+                  <div>
+                    <div className="mb-1 text-[11px] font-semibold text-slate-400">
+                      JSON Output dari Model
+                    </div>
+                    <pre className="max-h-56 overflow-auto rounded-lg bg-slate-950 p-3 text-[11px] text-cyan-300">
+                      {result.rawContent}
+                    </pre>
+                  </div>
                 </div>
               </div>
             )}

@@ -21,11 +21,12 @@ elif [ -f "$REPO_ROOT/.env.example" ]; then
   set +a
 fi
 
-TARGET="${VITE_LLAMA_PROXY_TARGET:-http://127.0.0.1:8080}"
+TARGET="${LLAMA_CHECK_TARGET:-${VITE_LLAMA_PROXY_TARGET:-http://127.0.0.1:8080}}"
+TARGET="${TARGET%/}"
 MODEL="${VITE_LLAMA_MODEL:-nemotron-3.5-bolt-e4b-q4_k_m}"
 TEMPERATURE="${VITE_LLAMA_TEMPERATURE:-0.15}"
-MAX_TOKENS="${VITE_LLAMA_MAX_TOKENS:-1024}"
-ENABLE_THINKING="${VITE_LLAMA_ENABLE_THINKING:-false}"
+MAX_TOKENS="${VITE_LLAMA_MAX_TOKENS:-8000}"
+ENABLE_THINKING="${VITE_LLAMA_ENABLE_THINKING:-true}"
 API_KEY="${VITE_LLAMA_API_KEY:-}"
 
 echo "======================================================================"
@@ -96,9 +97,9 @@ python3 - <<'PY'
 import json
 import os
 import re
+import subprocess
 import sys
 import time
-import urllib.request
 
 target = os.environ["TARGET"].rstrip("/")
 model = os.environ["MODEL"]
@@ -155,21 +156,30 @@ payload = {
 if not enable_thinking:
     payload["chat_template_kwargs"] = {"enable_thinking": False}
 
-headers = {"Content-Type": "application/json"}
+curl_cmd = [
+    "curl", "-fsS", "--max-time", "240",
+    "-X", "POST",
+    "-H", "Content-Type: application/json",
+]
 if api_key:
-    headers["Authorization"] = f"Bearer {api_key}"
-
-req = urllib.request.Request(
-    f"{target}/v1/chat/completions",
-    data=json.dumps(payload).encode("utf-8"),
-    headers=headers,
-    method="POST",
-)
+    curl_cmd.extend(["-H", f"Authorization: Bearer {api_key}"])
+curl_cmd.extend(["--data-binary", "@-", f"{target}/v1/chat/completions"])
 
 t0 = time.time()
-with urllib.request.urlopen(req, timeout=90) as resp:
-    body = json.loads(resp.read().decode("utf-8"))
+proc = subprocess.run(
+    curl_cmd,
+    input=json.dumps(payload).encode("utf-8"),
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+    check=False,
+)
 elapsed_ms = round((time.time() - t0) * 1000)
+
+if proc.returncode != 0:
+    print(f"ERROR: request gagal: {proc.stderr.decode('utf-8', errors='replace').strip()}", file=sys.stderr)
+    sys.exit(1)
+
+body = json.loads(proc.stdout.decode("utf-8"))
 
 choice = body["choices"][0]
 content = (choice.get("message", {}).get("content") or "").strip()

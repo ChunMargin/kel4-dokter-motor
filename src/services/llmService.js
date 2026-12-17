@@ -7,11 +7,12 @@
  *   4. Rule-based Offline Fallback jika server LLaMA belum dinyalakan saat demo UI
  */
 
-const STORAGE_KEY = 'kel4_llama_settings_v1';
+const STORAGE_KEY = 'kel4_llama_settings_v2';
+const LEGACY_STORAGE_KEY = 'kel4_llama_settings_v1';
 
 export function getDefaultLlamaConfig() {
   const rawEnableThinking = String(
-    import.meta.env.VITE_LLAMA_ENABLE_THINKING ?? 'false'
+    import.meta.env.VITE_LLAMA_ENABLE_THINKING ?? 'true'
   ).toLowerCase();
 
   return {
@@ -19,7 +20,7 @@ export function getDefaultLlamaConfig() {
     model: import.meta.env.VITE_LLAMA_MODEL || 'nemotron-3.5-bolt-e4b-q4_k_m',
     apiKey: import.meta.env.VITE_LLAMA_API_KEY || '',
     temperature: Number(import.meta.env.VITE_LLAMA_TEMPERATURE ?? 0.15),
-    maxTokens: Number(import.meta.env.VITE_LLAMA_MAX_TOKENS ?? 1024),
+    maxTokens: Number(import.meta.env.VITE_LLAMA_MAX_TOKENS ?? 8000),
     enableThinking: rawEnableThinking === 'true',
   };
 }
@@ -28,23 +29,46 @@ export function loadLlamaConfig() {
   const defaults = getDefaultLlamaConfig();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaults;
-    const saved = JSON.parse(raw);
-    return {
-      ...defaults,
-      ...saved,
-      temperature: Number.isFinite(Number(saved.temperature))
-        ? Number(saved.temperature)
-        : defaults.temperature,
-      maxTokens:
-        Number.isFinite(Number(saved.maxTokens)) && Number(saved.maxTokens) > 0
-          ? Number(saved.maxTokens)
-          : defaults.maxTokens,
-      enableThinking:
-        typeof saved.enableThinking === 'boolean'
-          ? saved.enableThinking
-          : defaults.enableThinking,
-    };
+    if (raw) {
+      const saved = JSON.parse(raw);
+      return {
+        ...defaults,
+        ...saved,
+        temperature: Number.isFinite(Number(saved.temperature))
+          ? Number(saved.temperature)
+          : defaults.temperature,
+        maxTokens:
+          Number.isFinite(Number(saved.maxTokens)) && Number(saved.maxTokens) > 0
+            ? Number(saved.maxTokens)
+            : defaults.maxTokens,
+        enableThinking:
+          typeof saved.enableThinking === 'boolean'
+            ? saved.enableThinking
+            : defaults.enableThinking,
+      };
+    }
+
+    // Migrasi halus dari v1: pertahankan endpoint/model/apiKey/temperature user,
+    // sambil melonggarkan maxTokens & mengaktifkan thinking.
+    const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacyRaw) {
+      const legacy = JSON.parse(legacyRaw);
+      const migrated = {
+        ...defaults,
+        endpoint: legacy.endpoint || defaults.endpoint,
+        model: legacy.model || defaults.model,
+        apiKey: legacy.apiKey ?? defaults.apiKey,
+        temperature: Number.isFinite(Number(legacy.temperature))
+          ? Number(legacy.temperature)
+          : defaults.temperature,
+        maxTokens: Math.max(Number(legacy.maxTokens) || 0, 8000),
+        enableThinking: true,
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+      return migrated;
+    }
+
+    return defaults;
   } catch {
     return defaults;
   }
@@ -212,7 +236,7 @@ export async function requestLlamaDiagnosis(dailyRows, config) {
   const maxTokens =
     Number.isFinite(Number(config.maxTokens)) && Number(config.maxTokens) > 0
       ? Math.round(Number(config.maxTokens))
-      : 1024;
+      : 8000;
   const enableThinking = Boolean(config.enableThinking);
 
   const payload = {

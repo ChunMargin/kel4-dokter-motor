@@ -41,24 +41,24 @@ export default function LlamaSettingsModal({
         ...prev,
         endpoint: '/api/llm/v1/chat/completions',
         model: 'nemotron-3.5-bolt-e4b-q4_k_m',
-        maxTokens: 1024,
-        enableThinking: false,
+        maxTokens: 8000,
+        enableThinking: true,
       }));
     } else if (preset === 'ollama') {
       setForm((prev) => ({
         ...prev,
         endpoint: 'http://127.0.0.1:11434/v1/chat/completions',
         model: 'llama3.1',
-        maxTokens: 1024,
-        enableThinking: false,
+        maxTokens: 8000,
+        enableThinking: true,
       }));
     } else if (preset === 'lmstudio') {
       setForm((prev) => ({
         ...prev,
         endpoint: 'http://127.0.0.1:1234/v1/chat/completions',
         model: 'local-model',
-        maxTokens: 1024,
-        enableThinking: false,
+        maxTokens: 8000,
+        enableThinking: true,
       }));
     }
   };
@@ -71,7 +71,7 @@ export default function LlamaSettingsModal({
       maxTokens:
         Number.isFinite(Number(form.maxTokens)) && Number(form.maxTokens) > 0
           ? Math.round(Number(form.maxTokens))
-          : 1024,
+          : 8000,
       enableThinking: Boolean(form.enableThinking),
     });
     onClose();
@@ -183,10 +183,10 @@ export default function LlamaSettingsModal({
               </label>
               <input
                 type="number"
-                step="128"
+                step="256"
                 min="256"
-                max="4096"
-                value={form.maxTokens ?? 1024}
+                max="16384"
+                value={form.maxTokens ?? 8000}
                 onChange={(e) => setForm({ ...form, maxTokens: e.target.value })}
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
               />
@@ -203,7 +203,7 @@ export default function LlamaSettingsModal({
                 <span>Mode Thinking / Reasoning</span>
               </label>
               <p className="mt-1 text-[10px] text-slate-500">
-                Disarankan nonaktif untuk model reasoning (Nemotron/Qwen3) agar JSON cepat &amp; tidak terpotong.
+                Aktifkan dengan Max Tokens besar (default 8000) agar proses reasoning &amp; output JSON selesai utuh.
               </p>
             </div>
           </div>

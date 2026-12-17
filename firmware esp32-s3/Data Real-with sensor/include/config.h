@@ -2,6 +2,24 @@
 
 #include <Arduino.h>
 
+// Muat kredensial lokal jika file include/secrets.h sudah dibuat
+#if __has_include("secrets.h")
+  #include "secrets.h"
+#endif
+
+#ifndef SECRET_WIFI_SSID
+  #define SECRET_WIFI_SSID ""
+#endif
+#ifndef SECRET_WIFI_PASSWORD
+  #define SECRET_WIFI_PASSWORD ""
+#endif
+#ifndef SECRET_FIREBASE_PROJECT_ID
+  #define SECRET_FIREBASE_PROJECT_ID ""
+#endif
+#ifndef SECRET_FIREBASE_API_KEY
+  #define SECRET_FIREBASE_API_KEY ""
+#endif
+
 /**
  * ============================================================================
  * KONFIGURASI HARDWARE & PARAMETER SENSOR - KELOMPOK 4 (IIoT DOKTER MOTOR)
@@ -62,5 +80,14 @@ constexpr uint32_t DS18B20_CONV_TIME_MS     = 750;   // Waktu konversi maksimum 
 constexpr float    TEMP_CHANGE_THRESHOLD_C  = 0.25f; // Cetak instan jika suhu berubah >= 0.25 C
 constexpr float    TEMP_WARN_C              = 40.0f; // Batas Normal -> Hangat/Waspada (sesuai rancangan)
 constexpr float    TEMP_HIGH_C              = 50.0f; // Batas Panas (sesuai rancangan Fuzzy)
+
+// ------------------------- Konfigurasi Wi-Fi, NTP & Firestore ---------------
+constexpr bool     ENABLE_CLOUD_SYNC          = true;
+constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS    = 8000;   // Batas tunggu Wi-Fi saat boot agar sensor tetap jalan jika offline
+constexpr uint32_t WIFI_RECONNECT_INTERVAL_MS = 15000;  // Coba sambung ulang tiap 15 detik jika terputus
+constexpr long     NTP_GMT_OFFSET_SEC         = 7L * 3600L; // WIB (UTC+7)
+constexpr int      NTP_DAYLIGHT_OFFSET_SEC    = 0;
+constexpr uint32_t FIRESTORE_SYNC_INTERVAL_MS = 60000;  // Upload ringkasan harian tiap 60 detik (ubah ke 300000 untuk 5 menit)
+constexpr char     FIRESTORE_COLLECTION[]     = "daily_summary";
 
 } // namespace AppConfig

@@ -8,6 +8,7 @@
  *   c -> Kalibrasi ulang baseline & noise floor AC kedua sensor Piezo
  *   d -> Toggle mode Diagnostik Raw ADC (Min / Mean / Max ADC + AC mVrms)
  *   p -> Toggle mode Plotter CSV Stream (30 ms)
+ *   u -> Upload ringkasan hari ini ke Firestore sekarang (uji koneksi)
  *   r -> Reset catatan puncak sesi pengujian
  *   h -> Tampilkan petunjuk & peta pin GPIO
  */
@@ -18,9 +19,11 @@
 #include "config.h"
 #include "vibration_sensor.h"
 #include "temp_sensor.h"
+#include "cloud_sync.h"
 
 DualPiezoMonitor piezoMonitor(AppConfig::PIEZO_1_PIN, AppConfig::PIEZO_2_PIN);
 DualTempMonitor  tempMonitor(AppConfig::DS18B20_1_PIN, AppConfig::DS18B20_2_PIN);
+CloudSyncManager cloudSync;
 
 bool plotterMode    = AppConfig::DEFAULT_PLOTTER;
 bool diagnosticMode = false;
@@ -60,7 +63,7 @@ void printPinoutAndHelp() {
   Serial.printf("  DS18B20 1 (1-Wire) : GPIO %d (pull-up 4.7kOhm ke 3.3V)\n", AppConfig::DS18B20_1_PIN);
   Serial.printf("  DS18B20 2 (1-Wire) : GPIO %d (pull-up 4.7kOhm ke 3.3V)\n", AppConfig::DS18B20_2_PIN);
   Serial.println("--------------------------------------------------------------------");
-  Serial.println("  Perintah: [c] Kalibrasi | [d] Diagnostik ADC | [p] CSV | [r] Reset | [h] Help");
+  Serial.println("  Perintah: [c] Kalibrasi | [d] Diagnostik | [p] CSV | [u] Upload Firestore | [r] Reset | [h] Help");
   Serial.println("====================================================================");
 }
 
@@ -215,6 +218,10 @@ void handleSerialCommands() {
         tracker.resetSession();
         Serial.println("\n[Reset] Statistik puncak sesi di-reset.");
         break;
+      case 'u':
+        Serial.println("\n[Firestore] Mengirim ringkasan manual ke Firestore...");
+        cloudSync.uploadNow(true);
+        break;
       case 'h':
         printPinoutAndHelp();
         break;
@@ -233,6 +240,9 @@ void setup() {
   }
 
   printPinoutAndHelp();
+
+  // Sambungkan Wi-Fi & NTP terlebih dahulu sebelum kalibrasi ADC
+  cloudSync.begin();
 
   piezoMonitor.begin();
   runPiezoCalibration();
@@ -255,6 +265,16 @@ void loop() {
 
   // 2. Ambil 1 jendela cepat (30 ms @ 2 kHz) dengan AC-coupled RMS & anti-crosstalk
   piezoMonitor.sampleWindow(AppConfig::VIBRATION_WINDOW_MS, AppConfig::SAMPLE_INTERVAL_US);
+
+  // 3. Rekam sampel ke akumulator harian & jalankan sync berkala ke Firestore
+  {
+    const PiezoReading& p1 = piezoMonitor.getReading(0);
+    const PiezoReading& p2 = piezoMonitor.getReading(1);
+    const TempReading&  t1 = tempMonitor.getReading(0);
+    const TempReading&  t2 = tempMonitor.getReading(1);
+    cloudSync.recordSample(t1.tempC, t1.connected, t2.tempC, t2.connected, p1.rmsMv, p2.rmsMv);
+    cloudSync.update(AppConfig::FIRESTORE_SYNC_INTERVAL_MS);
+  }
 
   if (plotterMode) {
     printPlotterSample();

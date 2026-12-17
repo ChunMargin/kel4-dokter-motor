@@ -70,6 +70,7 @@ export default function App() {
 
   const [aiResult, setAiResult] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiStreamProgress, setAiStreamProgress] = useState(null);
   const [aiError, setAiError] = useState('');
   const [seeding, setSeeding] = useState(false);
 
@@ -131,8 +132,18 @@ export default function App() {
   const handleRunLlama = async () => {
     setAiLoading(true);
     setAiError('');
+    setAiStreamProgress({
+      phase: 'waiting',
+      reasoningText: '',
+      contentText: '',
+      reasoningChars: 0,
+      contentChars: 0,
+      elapsedMs: 0,
+    });
     try {
-      const res = await requestLlamaDiagnosis(activeRows, llamaConfig);
+      const res = await requestLlamaDiagnosis(activeRows, llamaConfig, {
+        onProgress: (progress) => setAiStreamProgress(progress),
+      });
       setAiResult(res);
       if (isFirebaseConfigured) {
         saveDiagnosisToFirestore(res.diagnosis, res.model).catch(() => {});
@@ -141,6 +152,7 @@ export default function App() {
       setAiError(err.message || 'Terjadi kesalahan saat memanggil Local LLaMA Server.');
     } finally {
       setAiLoading(false);
+      setAiStreamProgress(null);
     }
   };
 
@@ -363,6 +375,7 @@ export default function App() {
         <PrescriptivePanel
           result={aiResult}
           loading={aiLoading}
+          streamProgress={aiStreamProgress}
           error={aiError}
           llamaConfig={llamaConfig}
           onRunLlama={handleRunLlama}

@@ -152,7 +152,8 @@ Sesuai ISO 20816-1 Klausul 6.5.3 & Annex B, getaran broadband saja perlu dikorel
    - \`50–79\` → \`"WARNING"\` (Zone C / ALARM, atau pelanggaran Kriteria II, atau T 40–50 °C, atau I 2.5–2.8 A)
    - \`0–49\` → \`"CRITICAL"\` (Zone D / TRIP > 150 mVrms, atau T > 50 °C, atau I > 2.8 A, atau \`emergency_trip: true\`)
 2. Pada \`root_cause\`, jelaskan secara ringkas dan teknis dalam Bahasa Indonesia dengan menyertakan: (a) Zona ISO 20816 (A/B/C/D) & kriteria yang terpicu (Kriteria I / Kriteria II), (b) angka tren 7 hari (hari awal → hari akhir), dan (c) sisi sensor dominan (Sisi 1/DE vs Sisi 2/NDE) jika ada perbedaan mencolok.
-3. Jawab HANYA dengan objek JSON valid tanpa teks pengantar/penutup di luar JSON:
+3. PROSES BERPIKIR RINGKAS (SATU KALI JALAN): Lakukan penalaran secara linear, padat, dan sekali jalan (maksimal 5–6 poin singkat: Kriteria I/Zona, Kriteria II/Tren, Suhu & Arus, Asimetri DE/NDE, Pola, Skor MHI). DILARANG mengulang pengecekan yang sama, berputar-putar, atau ragu-ragu ("Wait, actually...", "Let me double check..."). Begitu kesimpulan didapat, langsung akhiri proses berpikir dan cetak JSON.
+4. Jawab HANYA dengan objek JSON valid tanpa teks pengantar/penutup di luar JSON:
 {
   "health_index": <integer 0 sampai 100>,
   "status": <"NORMAL" | "WARNING" | "CRITICAL">,
@@ -263,9 +264,103 @@ export async function testLlamaConnection(config) {
 }
 
 /**
- * Mengirim 7-day summary ke Local LLaMA Server (OpenAI-compatible /v1/chat/completions).
+ * Membaca stream SSE (Server-Sent Events) dari endpoint OpenAI-compatible (`/v1/chat/completions` dengan `stream: true`)
+ * agar bebas dari HTTP 524 timeout Cloudflare Tunnel sekaligus mengirim progres live ke UI.
  */
-export async function requestLlamaDiagnosis(dailyRows, config) {
+async function readChatCompletionStream(res, startedAt, onProgress) {
+  const reader = res.body?.getReader?.();
+  if (!reader) {
+    throw new Error('Browser tidak mendukung ReadableStream untuk SSE.');
+  }
+
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  let rawContent = '';
+  let reasoningContent = '';
+  let finishReason = '';
+  let usage = null;
+  let timings = null;
+  let model = '';
+  let lastEmitAt = 0;
+
+  const emitProgress = (force = false) => {
+    if (typeof onProgress !== 'function') return;
+    const now = performance.now();
+    if (!force && now - lastEmitAt < 120) return;
+    lastEmitAt = now;
+    const phase = rawContent ? 'json' : reasoningContent ? 'thinking' : 'waiting';
+    onProgress({
+      phase,
+      reasoningText: reasoningContent,
+      contentText: rawContent,
+      reasoningChars: reasoningContent.length,
+      contentChars: rawContent.length,
+      elapsedMs: Math.round(now - startedAt),
+    });
+  };
+
+  emitProgress(true);
+
+  const processLine = (rawLine) => {
+    const line = rawLine.trim();
+    if (!line || line.startsWith(':') || !line.startsWith('data:')) return;
+    const dataStr = line.slice(5).trim();
+    if (!dataStr || dataStr === '[DONE]') return;
+
+    let chunk;
+    try {
+      chunk = JSON.parse(dataStr);
+    } catch {
+      return;
+    }
+
+    if (chunk.model) model = chunk.model;
+    if (chunk.usage) usage = chunk.usage;
+    if (chunk.timings) timings = chunk.timings;
+
+    const choice = chunk.choices?.[0];
+    if (!choice) return;
+
+    const delta = choice.delta || {};
+    const rPiece = delta.reasoning_content ?? delta.reasoning ?? '';
+    const cPiece = delta.content ?? '';
+
+    if (rPiece) reasoningContent += rPiece;
+    if (cPiece) rawContent += cPiece;
+    if (choice.finish_reason) finishReason = choice.finish_reason;
+
+    if (rPiece || cPiece) {
+      emitProgress(false);
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() ?? '';
+    for (const line of lines) {
+      processLine(line);
+    }
+  }
+
+  if (buffer.trim()) {
+    processLine(buffer);
+  }
+
+  emitProgress(true);
+
+  return { rawContent, reasoningContent, finishReason, usage, timings, model };
+}
+
+/**
+ * Mengirim 7-day summary ke Local LLaMA Server (OpenAI-compatible /v1/chat/completions)
+ * menggunakan SSE Streaming (`stream: true`) agar bebas timeout Cloudflare Tunnel (HTTP 524).
+ */
+export async function requestLlamaDiagnosis(dailyRows, config, options = {}) {
+  const { onProgress } = options;
+
   if (!dailyRows?.length) {
     throw new Error('Data harian belum tersedia untuk dianalisis.');
   }
@@ -274,6 +369,7 @@ export async function requestLlamaDiagnosis(dailyRows, config) {
 
   const headers = {
     'Content-Type': 'application/json',
+    Accept: 'text/event-stream, application/json',
   };
   if (config.apiKey) {
     headers.Authorization = `Bearer ${config.apiKey}`;
@@ -282,13 +378,16 @@ export async function requestLlamaDiagnosis(dailyRows, config) {
   const maxTokens =
     Number.isFinite(Number(config.maxTokens)) && Number(config.maxTokens) > 0
       ? Math.round(Number(config.maxTokens))
-: 8192;
+      : 8000;
   const enableThinking = Boolean(config.enableThinking);
 
   const payload = {
     model: config.model || 'local-model',
     temperature: Number.isFinite(Number(config.temperature)) ? Number(config.temperature) : 0.15,
+    presence_penalty: 0.6,
     max_tokens: maxTokens,
+    stream: true,
+    stream_options: { include_usage: true },
     response_format: { type: 'json_object' },
     messages: [
       { role: 'system', content: systemPrompt },
@@ -296,28 +395,45 @@ export async function requestLlamaDiagnosis(dailyRows, config) {
     ],
   };
 
-  // Untuk llama.cpp (llama-server) dengan model reasoning seperti Nemotron/Qwen3,
-  // matikan thinking agar output JSON cepat, singkat, dan tidak menghabiskan max_tokens.
+  // Untuk llama.cpp (llama-server) dengan model reasoning seperti Qwen3.5/Nemotron:
   if (!enableThinking) {
     payload.chat_template_kwargs = { enable_thinking: false };
   }
 
   const startedAt = performance.now();
+  let activePayload = { ...payload };
+
   let res = await fetch(config.endpoint, {
     method: 'POST',
     headers,
-    body: JSON.stringify(payload),
+    body: JSON.stringify(activePayload),
   });
 
-  // Fallback otomatis jika server OpenAI-compatible lain menolak field chat_template_kwargs
-  if (res.status === 400 && payload.chat_template_kwargs) {
+  // Fallback otomatis jika server OpenAI-compatible lain menolak field opsional tertentu
+  if (res.status === 400) {
     const errPreview = await res.text().catch(() => '');
-    if (/chat_template_kwargs/i.test(errPreview)) {
-      const { chat_template_kwargs: _ignored, ...fallbackPayload } = payload;
+    const stripped = { ...activePayload };
+    let retried = false;
+
+    if (/chat_template_kwargs/i.test(errPreview) && stripped.chat_template_kwargs) {
+      delete stripped.chat_template_kwargs;
+      retried = true;
+    }
+    if (/stream_options/i.test(errPreview) && stripped.stream_options) {
+      delete stripped.stream_options;
+      retried = true;
+    }
+    if (/presence_penalty/i.test(errPreview) && stripped.presence_penalty !== undefined) {
+      delete stripped.presence_penalty;
+      retried = true;
+    }
+
+    if (retried) {
+      activePayload = stripped;
       res = await fetch(config.endpoint, {
         method: 'POST',
         headers,
-        body: JSON.stringify(fallbackPayload),
+        body: JSON.stringify(activePayload),
       });
     } else {
       throw new Error(`Local LLaMA Server error (HTTP 400): ${errPreview || res.statusText}`);
@@ -329,11 +445,32 @@ export async function requestLlamaDiagnosis(dailyRows, config) {
     throw new Error(`Local LLaMA Server error (HTTP ${res.status}): ${errText || res.statusText}`);
   }
 
-  const data = await res.json();
-  const choice = data?.choices?.[0];
-  const rawContent = choice?.message?.content ?? data?.content ?? '';
-  const reasoningContent = choice?.message?.reasoning_content ?? '';
-  const finishReason = choice?.finish_reason ?? '';
+  const contentType = (res.headers.get('content-type') || '').toLowerCase();
+  let rawContent = '';
+  let reasoningContent = '';
+  let finishReason = '';
+  let usage = null;
+  let timings = null;
+  let responseModel = config.model;
+
+  if (contentType.includes('text/event-stream')) {
+    const streamed = await readChatCompletionStream(res, startedAt, onProgress);
+    rawContent = streamed.rawContent;
+    reasoningContent = streamed.reasoningContent;
+    finishReason = streamed.finishReason;
+    usage = streamed.usage;
+    timings = streamed.timings;
+    responseModel = streamed.model || config.model;
+  } else {
+    const data = await res.json();
+    const choice = data?.choices?.[0];
+    rawContent = choice?.message?.content ?? data?.content ?? '';
+    reasoningContent = choice?.message?.reasoning_content ?? '';
+    finishReason = choice?.finish_reason ?? '';
+    usage = data?.usage || null;
+    timings = data?.timings || null;
+    responseModel = data?.model || config.model;
+  }
 
   if (!rawContent && finishReason === 'length' && reasoningContent) {
     throw new Error(
@@ -345,17 +482,21 @@ export async function requestLlamaDiagnosis(dailyRows, config) {
   const diagnosis = normalizeDiagnosis(parsed);
   const latencyMs = Math.round(performance.now() - startedAt);
 
+  const computedTps = Number.isFinite(Number(timings?.predicted_per_second))
+    ? Number(timings.predicted_per_second.toFixed(1))
+    : usage?.completion_tokens && latencyMs > 0
+    ? Number(((usage.completion_tokens / latencyMs) * 1000).toFixed(1))
+    : null;
+
   return {
     diagnosis,
     rawContent,
     reasoningContent,
     latencyMs,
-    tokensPerSecond: Number.isFinite(Number(data?.timings?.predicted_per_second))
-      ? Number(data.timings.predicted_per_second.toFixed(1))
-      : null,
-    usage: data?.usage || null,
+    tokensPerSecond: computedTps,
+    usage,
     source: 'local-llama',
-    model: data?.model || config.model,
+    model: responseModel,
     promptPreview: { systemPrompt, userPrompt },
   };
 }

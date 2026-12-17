@@ -177,7 +177,8 @@ Sesuai ISO 20816-1 Klausul 6.5.3 & Annex B, getaran broadband saja perlu dikorel
    - `50–79` → `"WARNING"` (Zone C / ALARM, atau pelanggaran Kriteria II, atau T 40–50 °C, atau I 2.5–2.8 A)
    - `0–49` → `"CRITICAL"` (Zone D / TRIP > 150 mVrms, atau T > 50 °C, atau I > 2.8 A, atau `emergency_trip: true`)
 2. Pada `root_cause`, jelaskan secara ringkas dan teknis dalam Bahasa Indonesia dengan menyertakan: (a) Zona ISO 20816 (A/B/C/D) & kriteria yang terpicu (Kriteria I / Kriteria II), (b) angka tren 7 hari (hari awal → hari akhir), dan (c) sisi sensor dominan (Sisi 1/DE vs Sisi 2/NDE) jika ada perbedaan mencolok.
-3. Jawab HANYA dengan objek JSON valid tanpa teks pengantar/penutup di luar JSON:
+3. PROSES BERPIKIR RINGKAS (SATU KALI JALAN): Lakukan penalaran secara linear, padat, dan sekali jalan (maksimal 5–6 poin singkat: Kriteria I/Zona, Kriteria II/Tren, Suhu & Arus, Asimetri DE/NDE, Pola, Skor MHI). DILARANG mengulang pengecekan yang sama, berputar-putar, atau ragu-ragu ("Wait, actually...", "Let me double check..."). Begitu kesimpulan didapat, langsung akhiri proses berpikir dan cetak JSON.
+4. Jawab HANYA dengan objek JSON valid tanpa teks pengantar/penutup di luar JSON:
 {
   "health_index": <integer 0 sampai 100>,
   "status": <"NORMAL" | "WARNING" | "CRITICAL">,
@@ -188,6 +189,7 @@ Sesuai ISO 20816-1 Klausul 6.5.3 & Annex B, getaran broadband saja perlu dikorel
 payload = {
     "model": model,
     "temperature": temperature,
+    "presence_penalty": 0.6,
     "max_tokens": max_tokens,
     "response_format": {"type": "json_object"},
     "messages": [

@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1060" viewBox="0 0 1440 1060" role="img" aria-labelledby="title description">
+  <title id="title">Dokter Motor system workflow</title>
+  <desc id="description">End-to-end flow from real ESP32-S3 sensors or simulated motor data through Firestore to the React dashboard and local LLM or offline diagnosis.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07111f"/>
+      <stop offset="1" stop-color="#101b2c"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#123c50"/>
+      <stop offset="1" stop-color="#102b3c"/>
+    </linearGradient>
+    <linearGradient id="violet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#332454"/>
+      <stop offset="1" stop-color="#211c3e"/>
+    </linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#123d36"/>
+      <stop offset="1" stop-color="#102c2c"/>
+    </linearGradient>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M1 1 11 6 1 11" fill="none" stroke="#71859d" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/>
+    </marker>
+    <marker id="arrowCyan" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M1 1 11 6 1 11" fill="none" stroke="#22d3ee" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"/>
+    </marker>
+    <style>
+      text { font-family: Inter, "Segoe UI", Arial, sans-serif; fill: #e5eef8; }
+      .title { font-size: 32px; font-weight: 750; letter-spacing: .2px; }
+      .subtitle { font-size: 15px; fill: #9fb0c5; }
+      .section { font-size: 13px; font-weight: 700; letter-spacing: 1.8px; fill: #7dd3fc; }
+      .node-title { font-size: 19px; font-weight: 700; }
+      .body { font-size: 14px; fill: #b7c5d6; }
+      .small { font-size: 12px; fill: #9fb0c5; }
+      .tag { font-size: 11px; font-weight: 700; letter-spacing: .8px; }
+      .node { stroke-width: 1.4; }
+      .line { fill: none; stroke: #71859d; stroke-width: 2; marker-end: url(#arrow); }
+      .line-cyan { fill: none; stroke: #22d3ee; stroke-width: 2.2; marker-end: url(#arrowCyan); }
+      .dash { stroke-dasharray: 7 7; }
+    </style>
+  </defs>
+
+  <rect width="1440" height="1060" rx="24" fill="url(#background)"/>
+  <circle cx="1275" cy="90" r="220" fill="#164e63" opacity=".12"/>
+  <circle cx="180" cy="1000" r="260" fill="#4c1d95" opacity=".1"/>
+
+  <text x="72" y="78" class="title">Dokter Motor — Alur Kerja Sistem</text>
+  <text x="72" y="108" class="subtitle">Telemetri motor → ringkasan harian → dashboard → diagnosis preskriptif</text>
+
+  <text x="72" y="158" class="section">01 · SUMBER DATA / FIRMWARE ESP32-S3</text>
+
+  <rect x="72" y="184" width="380" height="172" rx="18" fill="url(#cyan)" stroke="#22d3ee" class="node"/>
+  <rect x="96" y="204" width="110" height="24" rx="12" fill="#164e63"/>
+  <text x="111" y="221" class="tag" fill="#67e8f9">AKUISISI NYATA</text>
+  <text x="96" y="260" class="node-title">Sensor motor</text>
+  <text x="96" y="289" class="body">2× piezoelektrik · getaran (mVrms)</text>
+  <text x="96" y="314" class="body">2× DS18B20 · suhu (°C)</text>
+  <text x="96" y="338" class="small">GPIO 2, 4, 6, 7 pada ESP32-S3</text>
+
+  <rect x="72" y="396" width="380" height="172" rx="18" fill="#17283c" stroke="#52708f" class="node"/>
+  <rect x="96" y="416" width="120" height="24" rx="12" fill="#293d56"/>
+  <text x="110" y="433" class="tag" fill="#c4d2e3">SIMULASI</text>
+  <text x="96" y="472" class="node-title">Generator data uji</text>
+  <text x="96" y="501" class="body">Normal · Unbalance · Bearing · Overload</text>
+  <text x="96" y="526" class="body">Satu sampel setiap 5 detik</text>
+  <text x="96" y="550" class="small">Tidak memerlukan sensor fisik</text>
+
+  <rect x="520" y="267" width="360" height="232" rx="20" fill="url(#cyan)" stroke="#22d3ee" class="node"/>
+  <rect x="544" y="288" width="122" height="24" rx="12" fill="#164e63"/>
+  <text x="558" y="305" class="tag" fill="#67e8f9">FIRMWARE</text>
+  <text x="544" y="346" class="node-title">ESP32-S3 · PlatformIO</text>
+  <text x="544" y="378" class="body">Sampling sensor / simulasi</text>
+  <text x="544" y="403" class="body">Agregasi per hari (WIB / NTP)</text>
+  <text x="544" y="428" class="body">Wi-Fi · Firestore REST API</text>
+  <rect x="544" y="451" width="306" height="30" rx="8" fill="#3b2630" stroke="#7f3742"/>
+  <text x="558" y="471" class="small" fill="#fecdd3">Catatan: arus, kipas, relay belum terpasang</text>
+
+  <path d="M452 269 H485 V330 H520" class="line-cyan"/>
+  <path d="M452 482 H485 V436 H520" class="line"/>
+
+  <rect x="1008" y="302" width="352" height="202" rx="20" fill="url(#violet)" stroke="#a78bfa" class="node"/>
+  <rect x="1032" y="323" width="132" height="24" rx="12" fill="#392c61"/>
+  <text x="1047" y="340" class="tag" fill="#ddd6fe">PENYIMPANAN</text>
+  <text x="1032" y="383" class="node-title">Firebase Firestore</text>
+  <text x="1032" y="415" class="body">daily_summary · satu dokumen per tanggal</text>
+  <text x="1032" y="441" class="body">ai_diagnoses · riwayat diagnosis (opsional)</text>
+  <text x="1032" y="476" class="small">ESP32 tulis · dashboard dengar perubahan</text>
+  <path d="M880 383 H1008" class="line-cyan"/>
+
+  <text x="72" y="630" class="section">02 · DASHBOARD, VISUALISASI, DAN DIAGNOSIS</text>
+  <rect x="72" y="660" width="380" height="198" rx="20" fill="#17283c" stroke="#52708f" class="node"/>
+  <text x="98" y="699" class="node-title">Mode Demo lokal</text>
+  <text x="98" y="731" class="body">Dataset 7 hari · empat skenario</text>
+  <text x="98" y="756" class="body">Tanpa Firebase dan tanpa hardware</text>
+  <text x="98" y="814" class="small">Fallback ketika Firebase tidak dikonfigurasi</text>
+
+  <rect x="520" y="660" width="360" height="198" rx="20" fill="url(#green)" stroke="#34d399" class="node"/>
+  <rect x="544" y="681" width="115" height="24" rx="12" fill="#174c41"/>
+  <text x="559" y="698" class="tag" fill="#a7f3d0">WEB APP</text>
+  <text x="544" y="740" class="node-title">React + Vite dashboard</text>
+  <text x="544" y="772" class="body">KPI · grafik 7 hari · tabel data</text>
+  <text x="544" y="797" class="body">Firestore realtime / data demo lokal</text>
+  <text x="544" y="830" class="small">Jalankan: npm run dev · localhost:5173</text>
+
+  <path d="M452 758 H520" class="line"/>
+  <path d="M1184 504 V594 H700 V660" class="line"/>
+  <text x="846" y="581" class="small">snapshot daily_summary (7 terbaru)</text>
+
+  <rect x="1008" y="660" width="352" height="198" rx="20" fill="url(#violet)" stroke="#a78bfa" class="node"/>
+  <text x="1032" y="699" class="node-title">Analisis kondisi motor</text>
+  <rect x="1032" y="720" width="145" height="40" rx="10" fill="#342654" stroke="#8b5cf6"/>
+  <text x="1052" y="746" class="body" fill="#ddd6fe">LLM lokal</text>
+  <rect x="1191" y="720" width="145" height="40" rx="10" fill="#22364a" stroke="#64748b"/>
+  <text x="1210" y="746" class="body">Aturan offline</text>
+  <text x="1032" y="792" class="body">JSON diagnosis · skor · tindakan</text>
+  <text x="1032" y="826" class="small">Kirim hasil ke ai_diagnoses bila Firebase aktif</text>
+  <path d="M880 759 H1008" class="line-cyan"/>
+  <text x="895" y="742" class="small">maks. 7 hari</text>
+
+  <rect x="72" y="912" width="1288" height="86" rx="16" fill="#101b2c" stroke="#334155"/>
+  <text x="98" y="946" class="tag" fill="#fbbf24">BATAS PROTOTIPE</text>
+  <text x="98" y="973" class="body">Nilai piezo mVrms bukan pengukuran standar industri terkalibrasi. Diagnosis AI bersifat indikatif dan bukan proteksi keselamatan.</text>
+
+  <path d="M700 858 V885 H1190 V858" class="line dash"/>
+  <text x="788" y="879" class="small">request diagnosis dari dashboard ke LLM / aturan lokal</text>
+</svg>

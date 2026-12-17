@@ -4,7 +4,7 @@ Sistem pemantauan kondisi motor listrik berbasis Industrial IoT dengan metode **
 
 ## Struktur Repository
 
-- **`firmware esp32-s3/`** — Project PlatformIO untuk mikrokontroler `ESP32-S3-DevKitC-1` (saat ini: akuisisi & kalibrasi 2 sensor getaran Piezo RMS + 2 sensor suhu DS18B20).
+- **`firmware esp32-s3/`** — Project PlatformIO untuk mikrokontroler `ESP32-S3-DevKitC-1`: firmware sensor nyata ada di `Data Real-with sensor/`, sedangkan firmware simulasi tanpa sensor yang mengirim data demo ke Firestore ada di `Simulate-tanpa sensor/`.
 - **Root (`src/`, `index.html`, `package.json`)** — Web App Dashboard (React + Vite + Tailwind CSS).
 - **Konfigurasi Firebase (`firebase.json`, `firestore.rules`, `firestore.indexes.json`, `.firebaserc`)** — Konfigurasi Firestore & Firebase Hosting.
 

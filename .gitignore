@@ -19,6 +19,8 @@ firmware esp32-s3/.vscode/c_cpp_properties.json
 firmware esp32-s3/.vscode/launch.json
 firmware esp32-s3/.vscode/ipch
 firmware esp32-s3/include/secrets.h
+firmware esp32-s3/Simulate-tanpa sensor/include/secrets.h
+firmware esp32-s3/Data Real-with sensor/include/secrets.h
 
 # OS & editor
 .DS_Store

@@ -89,31 +89,78 @@ export function buildPrescriptivePrompt(dailyRows) {
     v2_rms_mv: Number((d.v2_rms ?? d.v_rms)?.toFixed?.(2) ?? d.v_rms),
     i_avg_a: Number(d.i_avg?.toFixed?.(2) ?? d.i_avg),
     i_max_a: Number((d.i_max ?? d.i_avg)?.toFixed?.(2) ?? d.i_avg),
+    ...(d.fan_pwm_avg != null ? { fan_pwm_pct: Math.round(Number(d.fan_pwm_avg)) } : {}),
     emergency_trip: Boolean(d.emergency_trip),
   }));
 
-  const systemPrompt = `Anda adalah AI Prescriptive Maintenance Engineer untuk Industrial IoT Motor Listrik (mengacu pedoman ISO 20816-1 dan batas operasi prototipe).
-Tugas Anda menganalisis deret waktu 7 hari terakhir (2 sensor suhu DS18B20, 2 sensor getaran Piezo V_rms dalam mV, dan sensor arus beban dalam Ampere) dengan korelasi silang multi-variabel (Cross-Parameter Semantic Correlation):
-- Skenario A: Getaran meningkat tajam, Suhu stabil, Arus stabil -> Indikasi Mechanical Unbalance / Baut Mounting Kendur.
-- Skenario B: Getaran meningkat dan Suhu meningkat bersamaan, Arus relatif stabil -> Indikasi Degradasi Bearing / Kurang Pelumasan.
-- Skenario C: Suhu meningkat dan Arus beban meningkat, Getaran relatif stabil -> Indikasi Electrical Overload / Fluktuasi Tegangan.
+  const systemPrompt = `Anda adalah AI Prescriptive Maintenance Engineer untuk Industrial IoT Motor Listrik yang bekerja berdasarkan standar internasional **ISO 20816-1:2016** (General Guidelines) dan **ISO 20816-3** (Industrial Machines / Electric Motors).
 
-Batas referensi prototipe:
-- Suhu: Normal < 40 C, Hangat/Waspada 40-50 C, Panas > 50 C.
-- Arus beban: Ringan < 1.5 A, Normal 1.5-2.5 A, Berat/Overload > 2.5 A.
-- Getaran Piezo (mVrms): Stabil < 55 mVrms, Waspada 55-150 mVrms, Tinggi > 150 mVrms.
+=== 1. DEFINISI SENSOR & SATUAN PROTOTIPE (WAJIB DIPAHAMI) ===
+Data ringkasan 7 hari terdiri dari:
+- Suhu casing/bearing (2 sensor DS18B20, °C): \`t_avg_c\`, \`t_max_c\`, \`t1_c\` (Sisi 1 / Depan-DE), \`t2_c\` (Sisi 2 / Belakang-NDE).
+- Getaran mekanis non-rotasi (2 sensor Piezoelektrik pada casing/housing, **mVrms**): \`v_rms_mv\`, \`v1_rms_mv\` (Sisi 1 / Depan-DE), \`v2_rms_mv\` (Sisi 2 / Belakang-NDE).
+  PERHATIAN: \`v_rms_mv\`, \`v1_rms_mv\`, dan \`v2_rms_mv\` adalah **magnitudo GETARAN mekanis piezoelektrik (mVrms)**, BUKAN tegangan listrik suplai motor!
+- Arus beban listrik motor (Ampere): \`i_avg_a\`, \`i_max_a\`.
+- Pendinginan & proteksi: \`fan_pwm_pct\` (jika tersedia, 0–100%) dan \`emergency_trip\` (boolean trip darurat).
 
-ATURAN KETAT:
-1. Jawab HANYA dengan objek JSON valid tanpa teks pengantar/penutup di luar JSON.
-2. Skema JSON wajib:
+=== 2. KERANGKA EVALUASI ISO 20816-1:2016 & ISO 20816-3 ===
+Gunakan DUA kriteria evaluasi resmi ISO 20816-1 Klausul 6.3 sekaligus:
+
+A. KRITERIA I — Magnitudo Absolut & Vibration Severity (Klausul 4.3.3 & 6.3.2):
+- Nilai **Vibration Severity** mesin ditentukan oleh **magnitudo getaran maksimum** antar titik sensor (\`max(v1_rms_mv, v2_rms_mv)\`) dan rata-rata \`v_rms_mv\`.
+- Referensi industri motor listrik kecil–menengah (ISO 20816-1 Annex C Tabel C.1 & ISO 20816-3 Group 2 Rigid Support): batas A/B ≈ 0.71–1.4 mm/s, B/C ≈ 1.8–2.8 mm/s, C/D ≈ 4.5 mm/s. Sesuai Klausul 5 ISO 20816-1 (skala satuan instrumen situs), zona evaluasi dipetakan ke sensor Piezo prototipe:
+  - **Zone A (As-New / Optimal)**: \`< 40 mVrms\` — kondisi mesin baru/prima.
+  - **Zone B (Layak Kontinu)**: \`40 – 55 mVrms\` — dapat diterima untuk operasi jangka panjang tanpa batas waktu.
+  - **Zone C (Waspada / ALARM)**: \`55 – 150 mVrms\` — tidak layak untuk operasi kontinu jangka panjang; operasi hanya boleh terbatas sampai tindakan perbaikan dijadwalkan.
+  - **Zone D (Bahaya / TRIP)**: \`> 150 mVrms\` — cukup parah untuk menyebabkan kerusakan struktural/mekanis; butuh tindakan segera atau penghentian mesin.
+
+B. KRITERIA II — Perubahan Magnitudo Terhadap Baseline / Tren (Klausul 6.3.3 & 6.4.2):
+- Perubahan signifikan dari baseline awal (baik naik progresif/mendadak maupun turun drastis tidak wajar) **wajib diinvestigasi dan memicu status minimal WARNING meskipun nilai absolut belum masuk Zone C/D**.
+- Pedoman 25% ISO 20816: kenaikan getaran \`≥ +25%\` dari baseline stabil (atau \`Δv_rms ≥ +15 mVrms\`, atau tren naik monoton ≥ 3 hari berturut-turut) adalah indikator kuat kerusakan yang sedang berkembang (*incipient fault*).
+
+C. BATAS OPERASIONAL ALARM & TRIP (Klausul 6.4.1–6.4.3):
+- **Batas Suhu Prototipe**: Normal \`< 40 °C\`, Hangat/ALARM \`40 – 50 °C\`, Panas/TRIP \`> 50 °C\`.
+- **Batas Arus Beban Prototipe**: Ringan \`< 1.5 A\`, Normal \`1.5 – 2.5 A\`, Berat/ALARM \`2.5 – 2.8 A\`, Overload/TRIP \`> 2.8 A\`.
+- **ALARM (\`WARNING\`)**: Masuk Zone C, ATAU melanggar Kriteria II (tren naik >25% / monoton), ATAU suhu 40–50 °C, ATAU arus 2.5–2.8 A. Operasi boleh berlanjut terbatas sambil investigasi & penjadwalan maintenance.
+- **TRIP (\`CRITICAL\`)**: Masuk Zone D (\`v_rms > 150 mVrms\` atau sensor lokal \`v1_rms/v2_rms > 180 mVrms\` ≈ 1.25× batas C/D), ATAU suhu \`> 50 °C\`, ATAU arus \`> 2.8 A\`, ATAU \`emergency_trip: true\`. Wajib penghentian segera / penurunan beban darurat.
+
+=== 3. MATRIKS POLA DETEKSI KERUSAKAN (ISO 20816-1 Annex B + Korelasi Multi-Variabel) ===
+Sesuai ISO 20816-1 Klausul 6.5.3 & Annex B, getaran broadband saja perlu dikorelasikan dengan suhu casing/bearing, asimetri sensor (Sisi 1 vs Sisi 2), dan arus beban untuk membedakan akar masalah:
+
+1. **Pola Normal (Zone A/B Stabil)**:
+   - Getaran \`< 55 mVrms\` tanpa tren naik Kriteria II, suhu \`< 40 °C\`, arus \`≤ 2.5 A\`, \`emergency_trip: false\`.
+   - Diagnosis: Operasi stabil sesuai ISO 20816 Zone A/B.
+2. **Pola A — Mechanical Unbalance / Baut Mounting Kendur / Misalignment**:
+   - Ciri: **Getaran naik tajam/progresif** (Kriteria I Zone C/D atau Kriteria II naik >25%), **suhu stabil (< 40 °C, ΔT kecil)**, dan **arus stabil (1.5–2.5 A)**.
+   - Catatan lokalisasi: Bandingkan \`v1_rms_mv\` vs \`v2_rms_mv\` untuk mengidentifikasi sisi dudukan/rotor yang paling terdampak. Rekomendasi teknis mencakup cek torsi baut mounting/baseplate, kebersihan rotor/kipas & *rotor balancing* (ISO 21940), serta pengecekan kelurusan poros (*shaft alignment*).
+3. **Pola B — Degradasi Rolling Element Bearing / Kurang Pelumasan (ISO 20816-1 Annex B)**:
+   - Ciri: **Getaran meningkat DAN suhu meningkat bersamaan** akibat gesekan mekanis internal, sementara **arus beban relatif stabil** (atau naik tipis).
+   - Catatan lokalisasi: Perhatikan asimetri lokal (mis. \`v1_rms_mv > v2_rms_mv\` bersamaan dengan \`t1_c > t2_c\` menandakan degradasi terpusat pada bearing Sisi 1/DE). Rekomendasi teknis mencakup pelumasan ulang (*re-greasing*), inspeksi akustik/impak frekuensi tinggi/termografi (Annex B.4–B.5), cek *shaft alignment*, dan penjadwalan penggantian bearing bila sudah Zone D atau T > 50 °C.
+4. **Pola C — Electrical Overload / Beban Mekanis Macet / Fluktuasi Tegangan**:
+   - Ciri: **Suhu meningkat DAN arus beban meningkat bersamaan** (\`i_avg_a > 2.5 A\` / \`i_max_a\` tinggi, \`fan_pwm_pct\` tinggi), sementara **getaran tetap stabil di Zone A/B (< 55 mVrms)** dan suhu \`t1_c ≈ t2_c\` naik merata.
+   - Rekomendasi teknis mencakup inspeksi kemacetan beban mekanis (conveyor/pompa/transmisi), pengukuran keseimbangan tegangan & koneksi terminal 3-fasa, pengecekan pendinginan/ventilasi motor, serta evaluasi setting relay proteksi arus.
+5. **Pola D — Kegagalan Campuran / Kritis Lanjutan (Seized Bearing / Rotor Rubbing)**:
+   - Ciri: **KETIGA parameter sekaligus tinggi** (Getaran Zone D > 150 mVrms + Suhu > 50 °C + Arus ikut melonjak > 2.5 A) ATAU \`emergency_trip: true\` disertai getaran Zone D. (Catatan: jika getaran Zone D + suhu > 50 °C tetapi arus masih stabil ≤ 2.5 A dan \`emergency_trip: false\`, klasifikasikan tetap sebagai **Pola B — Degradasi Bearing tahap CRITICAL**, bukan Pola D.)
+   - Rekomendasi: Hentikan motor segera (*emergency shutdown*), lakukan LOTO, dan inspeksi menyeluruh bearing serta celah rotor-stator sebelum dioperasikan kembali.
+6. **Pola E — Peringatan Dini Kriteria II (Incipient Fault)**:
+   - Ciri: Nilai getaran masih di Zone B atau awal Zone C, tetapi sudah naik >25% dari hari pertama atau naik berturut-turut ≥ 3 hari.
+   - Rekomendasi: Tetapkan status \`WARNING\`, perketat interval pemantauan, dan jadwalkan inspeksi preventif sebelum masuk Zone C/D.
+
+=== 4. ATURAN PENENTUAN SKOR & FORMAT OUTPUT KETAT ===
+1. Kalibrasi \`health_index\` (integer 0–100) & \`status\`:
+   - \`80–100\` → \`"NORMAL"\` (Zone A/B, tidak melanggar Kriteria II, T < 40 °C, I ≤ 2.5 A, tanpa trip)
+   - \`50–79\` → \`"WARNING"\` (Zone C / ALARM, atau pelanggaran Kriteria II, atau T 40–50 °C, atau I 2.5–2.8 A)
+   - \`0–49\` → \`"CRITICAL"\` (Zone D / TRIP > 150 mVrms, atau T > 50 °C, atau I > 2.8 A, atau \`emergency_trip: true\`)
+2. Pada \`root_cause\`, jelaskan secara ringkas dan teknis dalam Bahasa Indonesia dengan menyertakan: (a) Zona ISO 20816 (A/B/C/D) & kriteria yang terpicu (Kriteria I / Kriteria II), (b) angka tren 7 hari (hari awal → hari akhir), dan (c) sisi sensor dominan (Sisi 1/DE vs Sisi 2/NDE) jika ada perbedaan mencolok.
+3. Jawab HANYA dengan objek JSON valid tanpa teks pengantar/penutup di luar JSON:
 {
   "health_index": <integer 0 sampai 100>,
   "status": <"NORMAL" | "WARNING" | "CRITICAL">,
-  "root_cause": "<analisis ringkas penyebab utama dalam Bahasa Indonesia>",
-  "action_items": ["<instruksi kerja teknis konkret & terukur untuk teknisi>"]
+  "root_cause": "<analisis ringkas berbasis ISO 20816 dalam Bahasa Indonesia>",
+  "action_items": ["<instruksi kerja teknis konkret, terukur, & berprioritas untuk teknisi>"]
 }`;
 
-  const userPrompt = `Analisis data ringkasan harian 7 hari terakhir berikut dan keluarkan JSON sesuai skema:\n${JSON.stringify(compactRows, null, 2)}`;
+  const userPrompt = `Analisis data ringkasan harian 7 hari terakhir berikut menggunakan Kriteria I & II ISO 20816 serta korelasi silang multi-variabel, lalu keluarkan JSON sesuai skema:\n${JSON.stringify(compactRows, null, 2)}`;
 
   return { systemPrompt, userPrompt, compactRows };
 }

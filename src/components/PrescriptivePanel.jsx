@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bot,
   CheckCircle2,
@@ -91,10 +91,18 @@ export default function PrescriptivePanel({
   onOpenSettings,
 }) {
   const [showInspector, setShowInspector] = useState(false);
+  const streamOutputRef = useRef(null);
+  const streamText = streamProgress?.contentText || streamProgress?.reasoningText;
 
   const diagnosis = result?.diagnosis;
   const badge = diagnosis ? getStatusBadge(diagnosis.status) : null;
   const StatusIcon = badge?.Icon;
+
+  useEffect(() => {
+    if (streamText && streamOutputRef.current) {
+      streamOutputRef.current.scrollTop = streamOutputRef.current.scrollHeight;
+    }
+  }, [streamText]);
 
   return (
     <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 shadow-lg">
@@ -241,9 +249,12 @@ export default function PrescriptivePanel({
                 : ''}
             </span>
           </div>
-          {(streamProgress?.reasoningText || streamProgress?.contentText) && (
-            <pre className="mt-2.5 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] text-slate-300">
-              {streamProgress.contentText || streamProgress.reasoningText}
+          {streamText && (
+            <pre
+              ref={streamOutputRef}
+              className="mt-2.5 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-[11px] text-slate-300"
+            >
+              {streamText}
             </pre>
           )}
         </div>

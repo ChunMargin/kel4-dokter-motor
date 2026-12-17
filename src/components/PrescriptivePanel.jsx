@@ -9,6 +9,9 @@ import {
   ChevronDown,
   ChevronUp,
   Sparkles,
+  LoaderCircle,
+  Braces,
+  Radio,
 } from 'lucide-react';
 
 function getStatusBadge(status) {
@@ -157,6 +160,60 @@ export default function PrescriptivePanel({
             Pastikan <code className="rounded bg-slate-900 px-1">llama-server</code> / Ollama sedang berjalan di komputer server, atau klik{' '}
             <strong>Simulasi Offline</strong> untuk preview hasil preskriptif.
           </p>
+        </div>
+      )}
+
+      {loading && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="relative mt-5 overflow-hidden rounded-2xl border border-cyan-400/25 bg-gradient-to-br from-cyan-950/50 via-slate-950/90 to-indigo-950/40 p-5 shadow-lg shadow-cyan-950/30"
+        >
+          <div className="pointer-events-none absolute -right-10 -top-16 h-48 w-48 rounded-full bg-cyan-400/10 blur-3xl" />
+          <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center">
+            <div className="relative mx-auto flex h-24 w-24 shrink-0 items-center justify-center sm:mx-0">
+              <div className="absolute inset-1 rounded-full border border-cyan-300/15" />
+              <div className="absolute inset-1 animate-spin rounded-full border-2 border-transparent border-t-cyan-300 border-r-cyan-500/50" />
+              <div className="absolute inset-3 animate-[spin_3s_linear_infinite_reverse] rounded-full border border-dashed border-indigo-300/40" />
+              <div className="absolute inset-5 animate-pulse rounded-full bg-cyan-400/10" />
+              <div className="relative flex h-11 w-11 items-center justify-center rounded-xl border border-cyan-300/30 bg-slate-950/80 text-cyan-200 shadow-[0_0_24px_rgba(34,211,238,0.2)]">
+                <Braces className="h-6 w-6" />
+              </div>
+              <Sparkles className="absolute right-1 top-2 h-4 w-4 animate-pulse text-cyan-200" />
+              <span className="absolute bottom-1 left-2 h-2 w-2 animate-ping rounded-full bg-indigo-300" />
+            </div>
+
+            <div className="min-w-0 flex-1 text-center sm:text-left">
+              <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-cyan-300/20 bg-cyan-300/10 px-2.5 py-1 text-[10px] font-semibold tracking-widest text-cyan-200">
+                <Radio className="h-3 w-3 animate-pulse" />
+                LOCAL INFERENCE • LIVE
+              </div>
+              <h3 className="text-base font-semibold text-white">
+                LLaMA sedang meracik diagnosis
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                Menganalisis korelasi sensor dan menyiapkan structured JSON. Proses bisa memerlukan waktu beberapa saat.
+              </p>
+
+              <div className="mt-4 grid grid-cols-1 gap-2 text-left text-[11px] sm:grid-cols-3">
+                <div className="flex items-center gap-2 rounded-lg border border-slate-700/70 bg-slate-950/50 px-2.5 py-2 text-slate-300">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                  Ringkasan terkirim
+                </div>
+                <div className="flex items-center gap-2 rounded-lg border border-cyan-400/20 bg-cyan-400/5 px-2.5 py-2 text-cyan-100">
+                  <LoaderCircle className="h-3.5 w-3.5 animate-spin text-cyan-300" />
+                  Analisis model
+                </div>
+                <div className="flex items-center gap-2 rounded-lg border border-slate-700/70 bg-slate-950/50 px-2.5 py-2 text-slate-400">
+                  <Braces className="h-3.5 w-3.5" />
+                  JSON menunggu
+                </div>
+              </div>
+              <div className="mt-3 h-1 overflow-hidden rounded-full bg-slate-800">
+                <div className="h-full w-1/3 animate-pulse rounded-full bg-gradient-to-r from-cyan-500 via-sky-300 to-indigo-400" />
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

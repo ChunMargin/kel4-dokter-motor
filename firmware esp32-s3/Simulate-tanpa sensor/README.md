@@ -25,12 +25,15 @@ Kirim salah satu karakter berikut:
 - `2`: unbalance (getaran meningkat)
 - `3`: bearing (suhu dan getaran meningkat)
 - `4`: overload (suhu dan arus meningkat)
-- `u`: kirim ringkasan sekarang
+- `u`: timpa/tulis tujuh dokumen harian terakhir memakai data dummy skenario aktif
 - `h`: tampilkan bantuan
 
 Setiap skenario bergerak melalui tujuh titik data dengan interval 30 detik,
 kemudian mempertahankan kondisi terakhir. Agregat harian diperbarui setiap
 menit pada dokumen dengan ID tanggal lokal WIB (`YYYY-MM-DD`).
+Perintah `u` memakai tujuh titik data skenario yang sedang aktif untuk
+mengisi tujuh tanggal terakhir (termasuk hari ini); setiap dokumen berisi satu
+sampel dummy dan menggantikan field ringkasan pada dokumen tanggal tersebut.
 
 ## Bentuk data Firestore
 

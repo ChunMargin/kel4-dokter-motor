@@ -19,7 +19,7 @@ export function getDefaultLlamaConfig() {
     model: import.meta.env.VITE_LLAMA_MODEL || 'nemotron-3.5-bolt-e4b-q4_k_m',
     apiKey: import.meta.env.VITE_LLAMA_API_KEY || '',
     temperature: Number(import.meta.env.VITE_LLAMA_TEMPERATURE ?? 0.15),
-    maxTokens: Number(import.meta.env.VITE_LLAMA_MAX_TOKENS ?? 1024),
+    maxTokens: Number(import.meta.env.VITE_LLAMA_MAX_TOKENS ?? 8192),
     enableThinking: rawEnableThinking === 'true',
   };
 }
@@ -38,7 +38,9 @@ export function loadLlamaConfig() {
         : defaults.temperature,
       maxTokens:
         Number.isFinite(Number(saved.maxTokens)) && Number(saved.maxTokens) > 0
-          ? Number(saved.maxTokens)
+          ? [1024, 4096].includes(Number(saved.maxTokens))
+            ? defaults.maxTokens
+            : Number(saved.maxTokens)
           : defaults.maxTokens,
       enableThinking:
         typeof saved.enableThinking === 'boolean'
@@ -212,7 +214,7 @@ export async function requestLlamaDiagnosis(dailyRows, config) {
   const maxTokens =
     Number.isFinite(Number(config.maxTokens)) && Number(config.maxTokens) > 0
       ? Math.round(Number(config.maxTokens))
-      : 1024;
+      : 8192;
   const enableThinking = Boolean(config.enableThinking);
 
   const payload = {
@@ -267,7 +269,7 @@ export async function requestLlamaDiagnosis(dailyRows, config) {
 
   if (!rawContent && finishReason === 'length' && reasoningContent) {
     throw new Error(
-      `Output JSON terpotong karena batas max_tokens (${maxTokens}) habis dipakai proses reasoning model. Nonaktifkan "Mode Thinking" atau naikkan Max Tokens di Pengaturan Server.`
+      `Output JSON terpotong karena batas max_tokens (${maxTokens}) habis dipakai proses reasoning model. Naikkan Max Tokens dan pastikan context size (n_ctx) llama-server cukup besar, atau nonaktifkan "Mode Thinking".`
     );
   }
 

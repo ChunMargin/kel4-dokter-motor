@@ -104,13 +104,13 @@ VITE_LLAMA_ENDPOINT=/api/llm/v1/chat/completions
 VITE_LLAMA_MODEL=nemotron-3.5-bolt-e4b-q4_k_m
 VITE_LLAMA_API_KEY=
 VITE_LLAMA_TEMPERATURE=0.15
-VITE_LLAMA_MAX_TOKENS=1024
+VITE_LLAMA_MAX_TOKENS=8192
 VITE_LLAMA_ENABLE_THINKING=false
 ```
 
 ### Penjelasan Parameter Penting
 - **`VITE_LLAMA_TEMPERATURE=0.15`**: Menjaga output tetap deterministik dan meminimalkan halusinasi diagnosis.
-- **`VITE_LLAMA_MAX_TOKENS=1024`**: Memberi ruang cukup untuk JSON diagnosis beserta daftar instruksi kerja teknisi.
+- **`VITE_LLAMA_MAX_TOKENS=8192`**: Batas output default untuk model reasoning. Total prompt dan output harus muat dalam `n_ctx`; untuk menggunakan batas ini, naikkan `-c` pada `llama-server` secukupnya (misalnya 12288 atau lebih) dan pastikan RAM/VRAM tersedia. Pengaturan Server di Dashboard menerima hingga 32768 token.
 - **`VITE_LLAMA_ENABLE_THINKING=false`**: **Sangat penting untuk model reasoning** seperti `Nemotron-3.5-Bolt-E4B` (atau Qwen3/DeepSeek-R1).
   - Saat *thinking* aktif, model menghabiskan >512–1024 token untuk `reasoning_content` sehingga field `content` bisa kosong (`finish_reason: "length"`).
   - Dengan nilai `false`, `src/services/llmService.js` mengirimkan `chat_template_kwargs: { enable_thinking: false }` ke `llama-server` sehingga model langsung mengeluarkan JSON terstruktur (~170 token).

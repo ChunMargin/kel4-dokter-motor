@@ -135,6 +135,39 @@ bool getLocalTimestamp(char* dateOut, size_t dateSize, char* isoOut, size_t isoS
   return true;
 }
 
+bool getDateDaysAgo(const struct tm& currentDate, uint8_t daysAgo,
+                    char* dateOut, size_t dateSize) {
+  int year = currentDate.tm_year + 1900;
+  int month = currentDate.tm_mon + 1;
+  int day = currentDate.tm_mday;
+
+  while (daysAgo > 0) {
+    if (day > 1) {
+      day--;
+    } else {
+      if (month == 1) {
+        month = 12;
+        year--;
+      } else {
+        month--;
+      }
+
+      const bool leapYear =
+          year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+      const uint8_t daysInMonth[] = {
+        31, static_cast<uint8_t>(leapYear ? 29 : 28), 31, 30, 31, 30,
+        31, 31, 30, 31, 30, 31
+      };
+      day = daysInMonth[month - 1];
+    }
+    daysAgo--;
+  }
+
+  const int written = snprintf(dateOut, dateSize, "%04d-%02d-%02d",
+                               year, month, day);
+  return written > 0 && static_cast<size_t>(written) < dateSize;
+}
+
 void ensureWifi() {
   if (WiFi.status() == WL_CONNECTED || SECRET_WIFI_SSID[0] == '\0') {
     return;
@@ -184,24 +217,28 @@ SimulatedReading simulateReading(uint32_t now) {
   return reading;
 }
 
-void recordSample(const SimulatedReading& reading) {
-  daily.t1Sum += reading.t1;
-  daily.t2Sum += reading.t2;
-  daily.v1SquareSum += static_cast<double>(reading.v1) * reading.v1;
-  daily.v2SquareSum += static_cast<double>(reading.v2) * reading.v2;
-  daily.currentSum += reading.current;
-  daily.fanPwmSum += reading.fanPwm;
-  daily.tMax = max(daily.tMax, max(reading.t1, reading.t2));
-  daily.currentMax = max(daily.currentMax, reading.current);
-  daily.emergencyTrip = daily.emergencyTrip || reading.current >= 3.0f;
-  daily.sampleCount++;
+void accumulateSample(DailySummary& summary, const SimulatedReading& reading) {
+  summary.t1Sum += reading.t1;
+  summary.t2Sum += reading.t2;
+  summary.v1SquareSum += static_cast<double>(reading.v1) * reading.v1;
+  summary.v2SquareSum += static_cast<double>(reading.v2) * reading.v2;
+  summary.currentSum += reading.current;
+  summary.fanPwmSum += reading.fanPwm;
+  summary.tMax = max(summary.tMax, max(reading.t1, reading.t2));
+  summary.currentMax = max(summary.currentMax, reading.current);
+  summary.emergencyTrip = summary.emergencyTrip || reading.current >= 3.0f;
+  summary.sampleCount++;
+}
 
+void recordSample(const SimulatedReading& reading) {
+  accumulateSample(daily, reading);
   Serial.printf("[%7.1fs] %-9s | T1 %.1f C T2 %.1f C | V1 %.1f V2 %.1f mVrms | I %.2f A\n",
                 millis() / 1000.0f, scenarioName(activeScenario),
                 reading.t1, reading.t2, reading.v1, reading.v2, reading.current);
 }
 
-bool uploadSummary(const char* date, const char* timestamp) {
+bool uploadSummary(const DailySummary& summary,
+                   const char* date, const char* timestamp) {
   if (WiFi.status() != WL_CONNECTED) {
     Serial.println("[Firestore] Upload gagal: Wi-Fi belum terhubung.");
     return false;
@@ -211,20 +248,20 @@ bool uploadSummary(const char* date, const char* timestamp) {
     Serial.println("[Firestore] Isi Project ID dan API Key di include/secrets.h.");
     return false;
   }
-  if (daily.sampleCount == 0) {
+  if (summary.sampleCount == 0) {
     Serial.println("[Firestore] Belum ada sampel simulasi untuk dikirim.");
     return false;
   }
 
-  const double count = daily.sampleCount;
-  const float t1Avg = static_cast<float>(daily.t1Sum / count);
-  const float t2Avg = static_cast<float>(daily.t2Sum / count);
+  const double count = summary.sampleCount;
+  const float t1Avg = static_cast<float>(summary.t1Sum / count);
+  const float t2Avg = static_cast<float>(summary.t2Sum / count);
   const float tAvg = (t1Avg + t2Avg) * 0.5f;
-  const float v1Rms = sqrtf(static_cast<float>(daily.v1SquareSum / count));
-  const float v2Rms = sqrtf(static_cast<float>(daily.v2SquareSum / count));
+  const float v1Rms = sqrtf(static_cast<float>(summary.v1SquareSum / count));
+  const float v2Rms = sqrtf(static_cast<float>(summary.v2SquareSum / count));
   const float vRms = sqrtf((v1Rms * v1Rms + v2Rms * v2Rms) * 0.5f);
-  const float iAvg = static_cast<float>(daily.currentSum / count);
-  const int fanPwmAvg = static_cast<int>(daily.fanPwmSum / count);
+  const float iAvg = static_cast<float>(summary.currentSum / count);
+  const int fanPwmAvg = static_cast<int>(summary.fanPwmSum / count);
 
   char payload[1024];
   snprintf(payload, sizeof(payload),
@@ -244,10 +281,10 @@ bool uploadSummary(const char* date, const char* timestamp) {
         "\"emergency_trip\":{\"booleanValue\":%s},"
         "\"sample_count\":{\"integerValue\":\"%lu\"}"
       "}}",
-      date, timestamp, tAvg, daily.tMax, t1Avg, t2Avg, vRms, v1Rms, v2Rms,
-      iAvg, daily.currentMax, fanPwmAvg,
-      daily.emergencyTrip ? "true" : "false",
-      static_cast<unsigned long>(daily.sampleCount));
+      date, timestamp, tAvg, summary.tMax, t1Avg, t2Avg, vRms, v1Rms, v2Rms,
+      iAvg, summary.currentMax, fanPwmAvg,
+      summary.emergencyTrip ? "true" : "false",
+      static_cast<unsigned long>(summary.sampleCount));
 
   char url[384];
   snprintf(url, sizeof(url),
@@ -269,7 +306,7 @@ bool uploadSummary(const char* date, const char* timestamp) {
       reinterpret_cast<uint8_t*>(payload), strlen(payload));
   if (httpCode >= 200 && httpCode < 300) {
     Serial.printf("[Firestore] Sync berhasil: %s, %lu sampel (HTTP %d).\n",
-                  date, static_cast<unsigned long>(daily.sampleCount), httpCode);
+                  date, static_cast<unsigned long>(summary.sampleCount), httpCode);
     http.end();
     return true;
   }
@@ -278,6 +315,52 @@ bool uploadSummary(const char* date, const char* timestamp) {
                 httpCode, http.getString().c_str());
   http.end();
   return false;
+}
+
+DailySummary makeDailyDummySummary(const ScenarioPoint& point) {
+  DailySummary summary;
+  summary.t1Sum = point.t1;
+  summary.t2Sum = point.t2;
+  summary.v1SquareSum = static_cast<double>(point.v1) * point.v1;
+  summary.v2SquareSum = static_cast<double>(point.v2) * point.v2;
+  summary.currentSum = point.current;
+  summary.fanPwmSum = point.fanPwm;
+  summary.tMax = max(point.t1, point.t2);
+  summary.currentMax = point.current;
+  summary.sampleCount = 1;
+  summary.emergencyTrip = point.current >= 3.0f;
+  return summary;
+}
+
+bool uploadWeeklyDummySummaries(const char* timestamp) {
+  struct tm currentDate;
+  if (!getLocalTime(&currentDate, 10) || currentDate.tm_year + 1900 < 2024) {
+    Serial.println("[Firestore] Waktu NTP belum siap; upload mingguan dibatalkan.");
+    return false;
+  }
+
+  Serial.printf("[Firestore] Menulis data dummy 7 hari untuk skenario %s...\n",
+                scenarioName(activeScenario));
+  uint8_t uploadedCount = 0;
+  for (uint8_t dayIndex = 0; dayIndex < 7; dayIndex++) {
+    char date[12];
+    const uint8_t daysAgo = static_cast<uint8_t>(6 - dayIndex);
+    if (!getDateDaysAgo(currentDate, daysAgo, date, sizeof(date))) {
+      Serial.println("[Firestore] Gagal membentuk tanggal untuk data mingguan.");
+      return false;
+    }
+
+    const ScenarioPoint& point =
+        kScenarioData[scenarioIndex(activeScenario)][dayIndex];
+    const DailySummary summary = makeDailyDummySummary(point);
+    if (uploadSummary(summary, date, timestamp)) {
+      uploadedCount++;
+    }
+  }
+
+  Serial.printf("[Firestore] Data dummy berhasil ditulis untuk %u/7 hari.\n",
+                static_cast<unsigned int>(uploadedCount));
+  return uploadedCount == 7;
 }
 
 void syncIfDue(uint32_t now) {
@@ -299,7 +382,7 @@ void syncIfDue(uint32_t now) {
 
   if (now - lastSyncMs >= SimConfig::FIRESTORE_SYNC_INTERVAL_MS) {
     lastSyncMs = now;
-    uploadSummary(date, timestamp);
+    uploadSummary(daily, date, timestamp);
   }
 }
 
@@ -309,7 +392,7 @@ void printHelp() {
   Serial.println("  2 = unbalance (getaran meningkat)");
   Serial.println("  3 = bearing (suhu dan getaran meningkat)");
   Serial.println("  4 = overload (suhu dan arus meningkat)");
-  Serial.println("  u = upload ringkasan sekarang");
+  Serial.println("  u = tulis data dummy 7 hari untuk skenario aktif");
   Serial.println("  h = tampilkan bantuan");
 }
 
@@ -325,7 +408,7 @@ void handleSerialCommands() {
         char date[12];
         char timestamp[32];
         if (getLocalTimestamp(date, sizeof(date), timestamp, sizeof(timestamp))) {
-          uploadSummary(date, timestamp);
+          uploadWeeklyDummySummaries(timestamp);
         } else {
           Serial.println("[Firestore] Waktu NTP belum siap; upload dibatalkan.");
         }

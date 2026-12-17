@@ -41,7 +41,7 @@ export default function LlamaSettingsModal({
         ...prev,
         endpoint: '/api/llm/v1/chat/completions',
         model: 'nemotron-3.5-bolt-e4b-q4_k_m',
-        maxTokens: 1024,
+        maxTokens: 8192,
         enableThinking: false,
       }));
     } else if (preset === 'ollama') {
@@ -49,7 +49,7 @@ export default function LlamaSettingsModal({
         ...prev,
         endpoint: 'http://127.0.0.1:11434/v1/chat/completions',
         model: 'llama3.1',
-        maxTokens: 1024,
+        maxTokens: 8192,
         enableThinking: false,
       }));
     } else if (preset === 'lmstudio') {
@@ -57,7 +57,7 @@ export default function LlamaSettingsModal({
         ...prev,
         endpoint: 'http://127.0.0.1:1234/v1/chat/completions',
         model: 'local-model',
-        maxTokens: 1024,
+        maxTokens: 8192,
         enableThinking: false,
       }));
     }
@@ -71,7 +71,7 @@ export default function LlamaSettingsModal({
       maxTokens:
         Number.isFinite(Number(form.maxTokens)) && Number(form.maxTokens) > 0
           ? Math.round(Number(form.maxTokens))
-          : 1024,
+          : 8192,
       enableThinking: Boolean(form.enableThinking),
     });
     onClose();
@@ -185,11 +185,14 @@ export default function LlamaSettingsModal({
                 type="number"
                 step="128"
                 min="256"
-                max="4096"
-                value={form.maxTokens ?? 1024}
+                max="32768"
+                value={form.maxTokens ?? 8192}
                 onChange={(e) => setForm({ ...form, maxTokens: e.target.value })}
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
               />
+              <p className="mt-1 text-[10px] text-slate-500">
+                Mode Thinking memakai token output; pastikan context size (n_ctx) server juga mencukupi.
+              </p>
             </div>
 
             <div className="flex flex-col justify-end">

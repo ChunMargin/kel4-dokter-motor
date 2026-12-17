@@ -39,7 +39,7 @@ Atau jalankan manual model GGUF:
 ```bash
 ./llama-server -m /path/to/model.gguf --host 127.0.0.1 --port 8080 -ngl 99
 ```
-Dashboard sudah menyediakan proxy Vite di `/api/llm` → `http://127.0.0.1:8080`, sehingga tidak terkena error CORS saat menjalankan `npm run dev`. Untuk model *reasoning* seperti `Nemotron-3.5-Bolt-E4B`, pastikan `VITE_LLAMA_ENABLE_THINKING=false` dan `VITE_LLAMA_MAX_TOKENS=1024` pada `.env.local`.
+Dashboard sudah menyediakan proxy Vite di `/api/llm` → `http://127.0.0.1:8080`, sehingga tidak terkena error CORS saat menjalankan `npm run dev`. Untuk model *reasoning* seperti `Nemotron-3.5-Bolt-E4B`, gunakan `VITE_LLAMA_MAX_TOKENS=8192` (default) pada `.env.local` dan pastikan context size `llama-server` cukup besar jika *thinking* diaktifkan.
 
 Panduan lengkap setup hardware, optimasi Vulkan, manajemen model, benchmark, dan troubleshooting tersedia di [`docs/LLAMA_SERVER_SETUP.md`](docs/LLAMA_SERVER_SETUP.md).
 

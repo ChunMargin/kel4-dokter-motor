@@ -36,6 +36,7 @@ export default function LlamaSettingsModal({
   };
 
   const applyPreset = (preset) => {
+    setTestResult(null);
     if (preset === 'llamacpp') {
       setForm((prev) => ({
         ...prev,
@@ -135,7 +136,10 @@ maxTokens: 8192,
             <input
               type="text"
               value={form.endpoint}
-              onChange={(e) => setForm({ ...form, endpoint: e.target.value })}
+              onChange={(e) => {
+                setForm({ ...form, endpoint: e.target.value });
+                setTestResult(null);
+              }}
               className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
               placeholder="/api/llm/v1/chat/completions"
               required
@@ -151,13 +155,35 @@ maxTokens: 8192,
               <label className="mb-1 block text-xs font-medium text-slate-300">
                 Nama Model
               </label>
-              <input
-                type="text"
-                value={form.model}
-                onChange={(e) => setForm({ ...form, model: e.target.value })}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
-                placeholder="local-model"
-              />
+              {testResult?.ok && testResult.modelIds?.length ? (
+                <select
+                  value={form.model}
+                  onChange={(e) => setForm({ ...form, model: e.target.value })}
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                >
+                  {form.model && !testResult.modelIds.includes(form.model) && (
+                    <option value={form.model}>{form.model} (saat ini)</option>
+                  )}
+                  {testResult.modelIds.map((modelId) => (
+                    <option key={modelId} value={modelId}>
+                      {modelId}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  value={form.model}
+                  onChange={(e) => setForm({ ...form, model: e.target.value })}
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                  placeholder="Uji koneksi untuk memuat model"
+                />
+              )}
+              <p className="mt-1 text-[10px] text-slate-500">
+                {testResult?.ok && testResult.modelIds?.length
+                  ? `${testResult.modelIds.length} model ditemukan di server.`
+                  : 'Klik Test Koneksi LLaMA untuk memuat daftar model dari server.'}
+              </p>
             </div>
 
             <div>

@@ -41,7 +41,7 @@ export default function LlamaSettingsModal({
         ...prev,
         endpoint: '/api/llm/v1/chat/completions',
         model: 'nemotron-3.5-bolt-e4b-q4_k_m',
-        maxTokens: 8192,
+maxTokens: 8192,
         enableThinking: false,
       }));
     } else if (preset === 'ollama') {
@@ -49,7 +49,7 @@ export default function LlamaSettingsModal({
         ...prev,
         endpoint: 'http://127.0.0.1:11434/v1/chat/completions',
         model: 'llama3.1',
-        maxTokens: 8192,
+maxTokens: 8192,
         enableThinking: false,
       }));
     } else if (preset === 'lmstudio') {
@@ -57,7 +57,7 @@ export default function LlamaSettingsModal({
         ...prev,
         endpoint: 'http://127.0.0.1:1234/v1/chat/completions',
         model: 'local-model',
-        maxTokens: 8192,
+maxTokens: 8192,
         enableThinking: false,
       }));
     }
@@ -71,7 +71,7 @@ export default function LlamaSettingsModal({
       maxTokens:
         Number.isFinite(Number(form.maxTokens)) && Number(form.maxTokens) > 0
           ? Math.round(Number(form.maxTokens))
-          : 8192,
+: 8192,
       enableThinking: Boolean(form.enableThinking),
     });
     onClose();
@@ -183,9 +183,9 @@ export default function LlamaSettingsModal({
               </label>
               <input
                 type="number"
-                step="128"
+                step="256"
                 min="256"
-                max="32768"
+max="32768"
                 value={form.maxTokens ?? 8192}
                 onChange={(e) => setForm({ ...form, maxTokens: e.target.value })}
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
@@ -206,7 +206,7 @@ export default function LlamaSettingsModal({
                 <span>Mode Thinking / Reasoning</span>
               </label>
               <p className="mt-1 text-[10px] text-slate-500">
-                Disarankan nonaktif untuk model reasoning (Nemotron/Qwen3) agar JSON cepat &amp; tidak terpotong.
+                Aktifkan dengan Max Tokens besar (default 8000) agar proses reasoning &amp; output JSON selesai utuh.
               </p>
             </div>
           </div>

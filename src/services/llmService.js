@@ -59,9 +59,7 @@ if (!raw) {
         : defaults.temperature,
       maxTokens:
         Number.isFinite(Number(saved.maxTokens)) && Number(saved.maxTokens) > 0
-          ? [1024, 4096].includes(Number(saved.maxTokens))
-            ? defaults.maxTokens
-            : Number(saved.maxTokens)
+          ? Math.round(Number(saved.maxTokens))
           : defaults.maxTokens,
       enableThinking:
         typeof saved.enableThinking === 'boolean'
@@ -224,43 +222,389 @@ function normalizeDiagnosis(parsed) {
   };
 }
 
-/**
- * Menguji apakah Local LLaMA Server dapat dijangkau (via /v1/models atau /health).
- */
-export async function testLlamaConnection(config) {
-  const baseEndpoint = config.endpoint.replace(/\/v1\/chat\/completions\/?$/, '');
-  const headers = {};
-  if (config.apiKey) {
-    headers.Authorization = `Bearer ${config.apiKey}`;
+export function getLlamaBaseUrl(endpoint = '') {
+  return String(endpoint || '')
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/v1\/chat\/completions$/i, '')
+    .replace(/\/chat\/completions$/i, '')
+    .replace(/\/v1\/completions$/i, '')
+    .replace(/\/v1\/models$/i, '')
+    .replace(/\/models$/i, '')
+    .replace(/\/+$/, '');
+}
+
+function buildAuthHeaders(apiKey, extra = {}) {
+  const headers = { ...extra };
+  if (apiKey) {
+    headers.Authorization = `Bearer ${apiKey}`;
+  }
+  return headers;
+}
+
+function parseArgValue(args, flags) {
+  if (!Array.isArray(args)) return null;
+  for (let i = 0; i < args.length; i += 1) {
+    if (flags.includes(args[i]) && i + 1 < args.length) {
+      return args[i + 1];
+    }
+  }
+  return null;
+}
+
+async function fetchJsonSafe(url, { method = 'GET', headers = {}, body, signal, timeoutMs = 8000 } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const onParentAbort = () => controller.abort();
+  if (signal) {
+    if (signal.aborted) {
+      clearTimeout(timer);
+      return { ok: false, status: 0, error: 'Dibatalkan' };
+    }
+    signal.addEventListener('abort', onParentAbort, { once: true });
   }
 
-  const candidates = [`${baseEndpoint}/v1/models`, `${baseEndpoint}/health`];
-  let lastErr = 'Tidak ada respons';
-
-  for (const url of candidates) {
-    try {
-      const res = await fetch(url, { method: 'GET', headers });
-      if (res.ok) {
-        let modelIds = [];
-        let contextSize = null;
-        try {
-          const body = await res.json();
-          if (Array.isArray(body?.data)) {
-            modelIds = body.data.map((m) => m.id).filter(Boolean);
-            contextSize = body.data[0]?.meta?.n_ctx ?? null;
-          }
-        } catch {
-          // /health pada llama-server bisa berupa {"status":"ok"} tanpa data[]
-        }
-        return { ok: true, url, modelIds, contextSize };
+  try {
+    const res = await fetch(url, {
+      method,
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    });
+    const text = await res.text().catch(() => '');
+    let data = null;
+    if (text) {
+      try {
+        data = JSON.parse(text);
+      } catch {
+        data = null;
       }
-      lastErr = `HTTP ${res.status}`;
-    } catch (err) {
-      lastErr = err.message || 'Gagal terhubung';
+    }
+    if (!res.ok) {
+      const msg = data?.error?.message || data?.error || text || `HTTP ${res.status}`;
+      return { ok: false, status: res.status, data, error: String(msg).trim() };
+    }
+    return { ok: true, status: res.status, data };
+  } catch (err) {
+    const msg =
+      err?.name === 'AbortError'
+        ? signal?.aborted
+          ? 'Dibatalkan'
+          : 'Timeout menghubungi server'
+        : err?.message || 'Gagal terhubung';
+    return { ok: false, status: 0, error: msg };
+  } finally {
+    clearTimeout(timer);
+    if (signal) {
+      signal.removeEventListener('abort', onParentAbort);
+    }
+  }
+}
+
+/**
+ * Menyinkronkan status live dari LLaMA Server (Router Mode maupun Single-Model Mode).
+ * Mengambil daftar model + status VRAM (loaded/loading/unloaded/sleeping/failed),
+ * metadata props, n_ctx aktif, dan status slot jika tersedia.
+ */
+export async function fetchLlamaServerStatus(config, options = {}) {
+  const { signal, includeActiveProps = true } = options;
+  const baseUrl = getLlamaBaseUrl(config?.endpoint);
+  if (!baseUrl) {
+    return { ok: false, checkedAt: Date.now(), baseUrl: '', error: 'Endpoint belum diisi.' };
+  }
+
+  const headers = buildAuthHeaders(config?.apiKey);
+
+  const [propsRes, modelsRes, healthRes] = await Promise.all([
+    fetchJsonSafe(`${baseUrl}/props`, { headers, signal, timeoutMs: 6000 }),
+    fetchJsonSafe(`${baseUrl}/models`, { headers, signal, timeoutMs: 6000 }),
+    fetchJsonSafe(`${baseUrl}/health`, { headers, signal, timeoutMs: 5000 }),
+  ]);
+
+  let finalModelsRes = modelsRes;
+  if (!finalModelsRes.ok || !Array.isArray(finalModelsRes.data?.data)) {
+    const v1ModelsRes = await fetchJsonSafe(`${baseUrl}/v1/models`, {
+      headers,
+      signal,
+      timeoutMs: 6000,
+    });
+    if (v1ModelsRes.ok && Array.isArray(v1ModelsRes.data?.data)) {
+      finalModelsRes = v1ModelsRes;
     }
   }
 
-  return { ok: false, error: lastErr };
+  const anyOk = propsRes.ok || finalModelsRes.ok || healthRes.ok;
+  if (!anyOk) {
+    return {
+      ok: false,
+      checkedAt: Date.now(),
+      baseUrl,
+      error: finalModelsRes.error || healthRes.error || propsRes.error || 'Server tidak merespons',
+    };
+  }
+
+  const props = propsRes.ok && propsRes.data ? propsRes.data : null;
+  const rawModels = Array.isArray(finalModelsRes.data?.data) ? finalModelsRes.data.data : [];
+
+  const isRouter =
+    props?.role === 'router' ||
+    rawModels.some((m) => m?.status && typeof m.status.value === 'string');
+
+  const models = rawModels
+    .filter((m) => m?.id)
+    .map((m) => {
+      const statusObj = m.status || {};
+      const args = Array.isArray(statusObj.args) ? statusObj.args : [];
+      const meta = m.meta || {};
+      const argCtxRaw = parseArgValue(args, ['--ctx-size', '-c']);
+      const argCtx = argCtxRaw && Number.isFinite(Number(argCtxRaw)) ? Number(argCtxRaw) : null;
+      const metaCtx = Number.isFinite(Number(meta.n_ctx)) && Number(meta.n_ctx) > 0 ? Number(meta.n_ctx) : null;
+      const singlePropsCtx =
+        !isRouter && Number.isFinite(Number(props?.default_generation_settings?.n_ctx))
+          ? Number(props.default_generation_settings.n_ctx)
+          : null;
+
+      let status = isRouter ? String(statusObj.value || 'unloaded').toLowerCase() : 'loaded';
+      if (statusObj.failed && status !== 'failed') {
+        status = 'failed';
+      }
+
+      return {
+        id: m.id,
+        status,
+        ctxSize: metaCtx || argCtx || singlePropsCtx || null,
+        contextLength: Number(m.context_length || meta.n_ctx_train) || null,
+        sizeBytes: Number(meta.size) || null,
+        paramsCount: Number(meta.n_params) || null,
+        quant: meta.ftype || (!isRouter ? props?.model_ftype : null) || null,
+        modelPath: parseArgValue(args, ['--model', '-m']) || (!isRouter ? props?.model_path : null) || null,
+        error: typeof statusObj.error === 'string' && statusObj.error ? statusObj.error : null,
+        source: m.source || null,
+      };
+    });
+
+  // Jika single-model mode tidak mengembalikan /v1/models tapi /props punya model_alias
+  if (!isRouter && models.length === 0 && props?.model_alias && props.model_alias !== 'llama-server') {
+    models.push({
+      id: props.model_alias,
+      status: props.is_sleeping ? 'sleeping' : 'loaded',
+      ctxSize: Number(props?.default_generation_settings?.n_ctx) || null,
+      contextLength: null,
+      sizeBytes: null,
+      paramsCount: null,
+      quant: props.model_ftype || null,
+      modelPath: props.model_path || null,
+      error: null,
+      source: 'single',
+    });
+  }
+
+  const loadedModelIds = models.filter((m) => m.status === 'loaded').map((m) => m.id);
+  const loadingModelIds = models.filter((m) => m.status === 'loading').map((m) => m.id);
+  const sleepingModelIds = models.filter((m) => m.status === 'sleeping').map((m) => m.id);
+
+  let activeModelId =
+    loadedModelIds[0] ||
+    sleepingModelIds[0] ||
+    (!isRouter ? models[0]?.id || props?.model_alias || null : null);
+
+  let activeProps = !isRouter ? props : null;
+  let slotsSummary = null;
+
+  if (includeActiveProps && activeModelId) {
+    if (isRouter) {
+      const modelPropsRes = await fetchJsonSafe(
+        `${baseUrl}/props?model=${encodeURIComponent(activeModelId)}`,
+        { headers, signal, timeoutMs: 5000 }
+      );
+      if (modelPropsRes.ok && modelPropsRes.data) {
+        activeProps = modelPropsRes.data;
+        const target = models.find((m) => m.id === activeModelId);
+        if (target) {
+          const liveCtx = Number(activeProps?.default_generation_settings?.n_ctx);
+          if (Number.isFinite(liveCtx) && liveCtx > 0) target.ctxSize = liveCtx;
+          if (activeProps?.model_ftype && !target.quant) target.quant = activeProps.model_ftype;
+          if (activeProps?.is_sleeping) target.status = 'sleeping';
+        }
+      }
+    }
+
+    const slotsEnabled = activeProps?.endpoint_slots !== false;
+    if (slotsEnabled) {
+      const slotsUrl = isRouter
+        ? `${baseUrl}/slots?model=${encodeURIComponent(activeModelId)}`
+        : `${baseUrl}/slots`;
+      const slotsRes = await fetchJsonSafe(slotsUrl, { headers, signal, timeoutMs: 4000 });
+      if (slotsRes.ok && Array.isArray(slotsRes.data)) {
+        const total = slotsRes.data.length;
+        const busy = slotsRes.data.filter((s) => Boolean(s?.is_processing)).length;
+        slotsSummary = { total, busy, idle: Math.max(0, total - busy) };
+      }
+    }
+  }
+
+  const activeModelObj = models.find((m) => m.id === activeModelId) || null;
+  const activeContextSize =
+    activeModelObj?.ctxSize ||
+    Number(activeProps?.default_generation_settings?.n_ctx) ||
+    null;
+
+  return {
+    ok: true,
+    checkedAt: Date.now(),
+    baseUrl,
+    url: finalModelsRes.ok ? `${baseUrl}/models` : `${baseUrl}/health`,
+    healthStatus: healthRes.ok ? healthRes.data?.status || 'ok' : 'ok',
+    isRouter,
+    canManageModels: isRouter,
+    maxInstances:
+      Number.isFinite(Number(props?.max_instances)) ? Number(props.max_instances) : isRouter ? 1 : null,
+    modelsAutoload: typeof props?.models_autoload === 'boolean' ? props.models_autoload : null,
+    buildInfo: props?.build_info || activeProps?.build_info || null,
+    models,
+    modelIds: models.map((m) => m.id),
+    loadedModelIds,
+    loadingModelIds,
+    sleepingModelIds,
+    activeModelId,
+    activeContextSize,
+    contextSize: activeContextSize,
+    activeProps,
+    slotsSummary,
+  };
+}
+
+/**
+ * Menguji apakah Local LLaMA Server dapat dijangkau (wrapper kompatibilitas).
+ */
+export async function testLlamaConnection(config, options = {}) {
+  return fetchLlamaServerStatus(config, options);
+}
+
+function sleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new Error('Operasi dibatalkan.'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new Error('Operasi dibatalkan.'));
+    };
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/**
+ * Memerintahkan llama-server Router Mode untuk memuat model ke VRAM (`POST /models/load`)
+ * lalu memantau progres sampai status menjadi `loaded`.
+ */
+export async function loadLlamaModel(config, modelId, options = {}) {
+  const { onProgress, timeoutMs = 180000, pollIntervalMs = 1200, signal } = options;
+  const baseUrl = getLlamaBaseUrl(config?.endpoint);
+  if (!baseUrl) throw new Error('Endpoint server belum diisi.');
+  if (!modelId) throw new Error('ID model belum dipilih.');
+
+  const headers = buildAuthHeaders(config?.apiKey, { 'Content-Type': 'application/json' });
+  const startedAt = Date.now();
+
+  onProgress?.({ phase: 'requesting', modelId, elapsedMs: 0 });
+
+  const loadRes = await fetchJsonSafe(`${baseUrl}/models/load`, {
+    method: 'POST',
+    headers,
+    body: { model: modelId },
+    signal,
+    timeoutMs: 20000,
+  });
+
+  if (!loadRes.ok) {
+    throw new Error(
+      `Gagal memerintahkan load model '${modelId}': ${loadRes.error || `HTTP ${loadRes.status}`}`
+    );
+  }
+
+  while (Date.now() - startedAt < timeoutMs) {
+    const status = await fetchLlamaServerStatus(config, { signal, includeActiveProps: false });
+    if (status.ok) {
+      const target = status.models.find((m) => m.id === modelId);
+      const state = target?.status || 'unknown';
+      onProgress?.({
+        phase: state,
+        modelId,
+        elapsedMs: Date.now() - startedAt,
+        serverStatus: status,
+      });
+
+      if (state === 'loaded') {
+        return fetchLlamaServerStatus(config, { signal, includeActiveProps: true });
+      }
+      if (state === 'failed') {
+        throw new Error(
+          target?.error || `Server gagal memuat model '${modelId}' ke VRAM (cek log llama-server).`
+        );
+      }
+    }
+    await sleep(pollIntervalMs, signal);
+  }
+
+  throw new Error(
+    `Timeout menunggu model '${modelId}' selesai dimuat ke VRAM (${Math.round(timeoutMs / 1000)} dtk).`
+  );
+}
+
+/**
+ * Memerintahkan llama-server Router Mode untuk melepas model dari VRAM (`POST /models/unload`)
+ * lalu memantau sampai status menjadi `unloaded`.
+ */
+export async function unloadLlamaModel(config, modelId, options = {}) {
+  const { onProgress, timeoutMs = 30000, pollIntervalMs = 600, signal } = options;
+  const baseUrl = getLlamaBaseUrl(config?.endpoint);
+  if (!baseUrl) throw new Error('Endpoint server belum diisi.');
+  if (!modelId) throw new Error('ID model yang akan di-unload tidak valid.');
+
+  const headers = buildAuthHeaders(config?.apiKey, { 'Content-Type': 'application/json' });
+  const startedAt = Date.now();
+
+  onProgress?.({ phase: 'unloading', modelId, elapsedMs: 0 });
+
+  const unloadRes = await fetchJsonSafe(`${baseUrl}/models/unload`, {
+    method: 'POST',
+    headers,
+    body: { model: modelId },
+    signal,
+    timeoutMs: 15000,
+  });
+
+  if (!unloadRes.ok) {
+    throw new Error(
+      `Gagal memerintahkan unload model '${modelId}': ${unloadRes.error || `HTTP ${unloadRes.status}`}`
+    );
+  }
+
+  while (Date.now() - startedAt < timeoutMs) {
+    const status = await fetchLlamaServerStatus(config, { signal, includeActiveProps: false });
+    if (status.ok) {
+      const target = status.models.find((m) => m.id === modelId);
+      const state = target?.status || 'unloaded';
+      onProgress?.({
+        phase: state,
+        modelId,
+        elapsedMs: Date.now() - startedAt,
+        serverStatus: status,
+      });
+      if (state === 'unloaded') {
+        return fetchLlamaServerStatus(config, { signal, includeActiveProps: true });
+      }
+    }
+    await sleep(pollIntervalMs, signal);
+  }
+
+  return fetchLlamaServerStatus(config, { signal, includeActiveProps: true });
 }
 
 /**
@@ -396,9 +740,7 @@ export async function requestLlamaDiagnosis(dailyRows, config, options = {}) {
   };
 
   // Untuk llama.cpp (llama-server) dengan model reasoning seperti Qwen3.5/Nemotron:
-  if (!enableThinking) {
-    payload.chat_template_kwargs = { enable_thinking: false };
-  }
+  payload.chat_template_kwargs = { enable_thinking: enableThinking };
 
   const startedAt = performance.now();
   let activePayload = { ...payload };

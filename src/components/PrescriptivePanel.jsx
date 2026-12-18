@@ -83,6 +83,7 @@ export default function PrescriptivePanel({
   streamProgress,
   error,
   llamaConfig,
+  serverStatus,
   onRunLlama,
   onOpenSettings,
 }) {
@@ -93,6 +94,13 @@ export default function PrescriptivePanel({
   const diagnosis = result?.diagnosis;
   const badge = diagnosis ? getStatusBadge(diagnosis.status) : null;
   const StatusIcon = badge?.Icon;
+
+  const targetModelInfo = serverStatus?.ok
+    ? serverStatus.models?.find((m) => m.id === llamaConfig.model) || null
+    : null;
+  const targetModelStatus = targetModelInfo?.status || null;
+  const isStandbyAutoload =
+    serverStatus?.ok && targetModelStatus === 'unloaded' && serverStatus.modelsAutoload;
 
   useEffect(() => {
     if (streamText && streamOutputRef.current) {
@@ -111,16 +119,50 @@ export default function PrescriptivePanel({
             <h2 className="text-base font-medium text-slate-100">
               Rekomendasi perawatan
             </h2>
-            <p className="text-xs text-slate-400">
-              Analisis sensor 7 hari · ISO 20816-1 · Model:{' '}
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-400">
+              <span>Analisis sensor 7 hari · ISO 20816-1 · Model:</span>
               <code className="rounded bg-slate-800 px-1.5 py-0.5 text-cyan-300">
                 {llamaConfig.model}
-              </code>{' '}
-              · Endpoint:{' '}
+              </code>
+              {serverStatus?.ok ? (
+                targetModelStatus === 'loaded' ? (
+                  <span className="inline-flex items-center gap-1 rounded border border-emerald-400/20 bg-emerald-400/10 px-1.5 py-0.5 text-[11px] text-emerald-300">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    Aktif di VRAM
+                    {targetModelInfo?.ctxSize
+                      ? ` (${targetModelInfo.ctxSize.toLocaleString('id-ID')} ctx)`
+                      : ''}
+                  </span>
+                ) : targetModelStatus === 'loading' ? (
+                  <span className="inline-flex items-center gap-1 rounded border border-cyan-400/20 bg-cyan-400/10 px-1.5 py-0.5 text-[11px] text-cyan-200">
+                    <LoaderCircle className="h-3 w-3 animate-spin" />
+                    Memuat ke VRAM
+                  </span>
+                ) : targetModelStatus === 'unloaded' ? (
+                  <span
+                    title={
+                      serverStatus.modelsAutoload
+                        ? 'Model sedang tidak di VRAM dan akan dimuat otomatis saat diagnosis dijalankan'
+                        : 'Model belum dimuat di VRAM. Buka Pengaturan server untuk memuat.'
+                    }
+                    className="inline-flex items-center gap-1 rounded border border-amber-400/20 bg-amber-400/10 px-1.5 py-0.5 text-[11px] text-amber-200"
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                    Standby (Unloaded)
+                  </span>
+                ) : null
+              ) : serverStatus ? (
+                <span className="inline-flex items-center gap-1 rounded border border-rose-400/20 bg-rose-400/10 px-1.5 py-0.5 text-[11px] text-rose-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-rose-400" />
+                  Server Offline
+                </span>
+              ) : null}
+              <span>· Endpoint:</span>
               <code className="rounded bg-slate-800 px-1.5 py-0.5 text-slate-300">
                 {llamaConfig.endpoint}
-              </code>{' '}
-              · Temperatur: <span className="font-mono tabular-nums text-slate-300">{llamaConfig.temperature}</span>
+              </code>
+              <span>· Temperatur:</span>
+              <span className="font-mono tabular-nums text-slate-300">{llamaConfig.temperature}</span>
             </p>
           </div>
         </div>
@@ -184,6 +226,8 @@ export default function PrescriptivePanel({
                   ? 'Menyusun JSON diagnosa preskriptif...'
                   : streamProgress?.phase === 'thinking'
                   ? 'Model sedang menganalisis data ISO 20816 (SSE)...'
+                  : isStandbyAutoload
+                  ? 'Memuat model ke VRAM secara otomatis & memproses prompt...'
                   : 'Menghubungkan & memproses prompt di LLaMA Server...'}
               </span>
             </div>

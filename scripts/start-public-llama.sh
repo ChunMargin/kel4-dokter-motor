@@ -7,6 +7,7 @@
 #   ./scripts/start-public-llama.sh                  # Nyalakan + cek tunnel + tampilkan respon AI live
 #   ./scripts/start-public-llama.sh --restart        # Restart llama-server (muat ulang model/config) + pantau live
 #   ./scripts/start-public-llama.sh --model <id|nama># Ganti model aktif via llama-cli lalu cek tunnel + pantau live
+#   ./scripts/start-public-llama.sh --unload         # Unload model aktif dari VRAM (server tetap online)
 #   ./scripts/start-public-llama.sh --test           # Sama + jalankan 1 uji diagnosa via tunnel dulu
 #   ./scripts/start-public-llama.sh --watch          # Langsung tampilkan respon AI live di terminal
 #   ./scripts/start-public-llama.sh --no-watch       # Nyalakan/restart + cek tunnel lalu keluar (tanpa monitor)
@@ -85,6 +86,10 @@ while [ $# -gt 0 ]; do
       ;;
     --stop)
       MODE="stop"
+      WATCH_RESPONSES=false
+      ;;
+    --unload)
+      MODE="unload"
       WATCH_RESPONSES=false
       ;;
     -h|--help)
@@ -294,6 +299,12 @@ if [ "$MODE" = "stop" ]; then
   exit 0
 fi
 
+if [ "$MODE" = "unload" ]; then
+  echo "Melepas (unload) model aktif dari VRAM..."
+  llama-cli unload
+  exit 0
+fi
+
 # 1. Pastikan llama-server berjalan (atau ganti model / restart jika diminta)
 if [ "$MODE" = "start" ]; then
   echo "[1/4] Memastikan service llama-server aktif..."
@@ -392,10 +403,22 @@ models = data.get("data", [])
 if not models:
     print("  Publik models : tidak ada model terdeteksi", file=sys.stderr)
 else:
+    loaded_id = ""
     for m in models:
-        n_ctx = m.get("meta", {}).get("n_ctx", "?")
-        print(f"  Publik models : id={m.get('id')} | n_ctx={n_ctx}", file=sys.stderr)
-    print(models[0].get("id", ""))
+        mid = m.get("id", "")
+        st = (m.get("status") or {}).get("value")
+        n_ctx = (m.get("meta") or {}).get("n_ctx")
+        if not n_ctx:
+            args = (m.get("status") or {}).get("args") or []
+            for i, a in enumerate(args):
+                if a in ("--ctx-size", "-c") and i + 1 < len(args):
+                    n_ctx = args[i + 1]
+                    break
+        st_label = f" | status={st}" if st else ""
+        print(f"  Publik models : id={mid} | n_ctx={n_ctx or '?'}{st_label}", file=sys.stderr)
+        if st == "loaded" and not loaded_id:
+            loaded_id = mid
+    print(loaded_id or models[0].get("id", ""))
 PY
 )"
 if [ "$MODE" = "start" ]; then

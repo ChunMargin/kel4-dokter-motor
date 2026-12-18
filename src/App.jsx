@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Database,
   Settings,
@@ -15,6 +15,7 @@ import {
   loadLlamaConfig,
   saveLlamaConfig,
   requestLlamaDiagnosis,
+  fetchLlamaServerStatus,
 } from './services/llmService';
 import TrendCharts from './components/TrendCharts';
 import PrescriptivePanel from './components/PrescriptivePanel';
@@ -65,6 +66,8 @@ export default function App() {
 
   const [llamaConfig, setLlamaConfig] = useState(() => loadLlamaConfig());
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [serverStatus, setServerStatus] = useState(null);
+  const [serverSyncing, setServerSyncing] = useState(false);
 
   const [aiResult, setAiResult] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
@@ -127,6 +130,34 @@ export default function App() {
     setAiError('');
   };
 
+  const syncServerStatus = useCallback(async (cfg, { autoSyncModel = true } = {}) => {
+    setServerSyncing(true);
+    try {
+      const status = await fetchLlamaServerStatus(cfg);
+      setServerStatus(status);
+
+      if (status.ok && autoSyncModel && status.models.length > 0) {
+        if (status.activeModelId && cfg.model !== status.activeModelId) {
+          const synced = { ...cfg, model: status.activeModelId };
+          saveLlamaConfig(synced);
+          setLlamaConfig(synced);
+        } else if (!status.activeModelId && !status.modelIds.includes(cfg.model)) {
+          const synced = { ...cfg, model: status.modelIds[0] };
+          saveLlamaConfig(synced);
+          setLlamaConfig(synced);
+        }
+      }
+      return status;
+    } finally {
+      setServerSyncing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    syncServerStatus(llamaConfig, { autoSyncModel: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleRunLlama = async () => {
     setAiLoading(true);
     setAiError('');
@@ -151,12 +182,24 @@ export default function App() {
     } finally {
       setAiLoading(false);
       setAiStreamProgress(null);
+      // Sinkronkan ulang status server (mis. jika auto-load baru saja memuat model ke VRAM)
+      syncServerStatus(llamaConfig, { autoSyncModel: false });
     }
   };
 
-  const handleSaveSettings = (nextCfg) => {
+  const handleApplyConfig = useCallback((nextCfg) => {
     saveLlamaConfig(nextCfg);
     setLlamaConfig(nextCfg);
+  }, []);
+
+  const handleSaveSettings = (nextCfg) => {
+    const endpointChanged =
+      nextCfg.endpoint !== llamaConfig.endpoint || nextCfg.apiKey !== llamaConfig.apiKey;
+    saveLlamaConfig(nextCfg);
+    setLlamaConfig(nextCfg);
+    if (endpointChanged) {
+      syncServerStatus(nextCfg, { autoSyncModel: false });
+    }
   };
 
   const handleSeedFirestore = async () => {
@@ -230,10 +273,35 @@ export default function App() {
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
+              title={
+                serverSyncing
+                  ? 'Menyinkronkan status LLaMA Server...'
+                  : serverStatus?.ok
+                  ? serverStatus.activeModelId
+                    ? `Server Online · Aktif: ${serverStatus.activeModelId}`
+                    : 'Server Online · Mode Standby (0 model di VRAM)'
+                  : serverStatus
+                  ? `Server Offline (${serverStatus.error})`
+                  : 'Buka pengaturan & kontrol server LLaMA'
+              }
               className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 transition-colors duration-150 hover:bg-slate-800"
             >
               <Settings className="h-4 w-4 text-slate-400" />
-              Pengaturan server
+              <span>Pengaturan server</span>
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 rounded-full ${
+                  serverSyncing
+                    ? 'animate-pulse bg-cyan-400'
+                    : serverStatus?.ok
+                    ? serverStatus.activeModelId
+                      ? 'bg-emerald-400'
+                      : 'bg-amber-400'
+                    : serverStatus
+                    ? 'bg-rose-400'
+                    : 'bg-slate-600'
+                }`}
+              />
             </button>
           </div>
         </div>
@@ -357,6 +425,7 @@ export default function App() {
           streamProgress={aiStreamProgress}
           error={aiError}
           llamaConfig={llamaConfig}
+          serverStatus={serverStatus}
           onRunLlama={handleRunLlama}
           onOpenSettings={() => setSettingsOpen(true)}
         />
@@ -424,6 +493,9 @@ export default function App() {
         onClose={() => setSettingsOpen(false)}
         config={llamaConfig}
         onSave={handleSaveSettings}
+        onApplyConfig={handleApplyConfig}
+        serverStatus={serverStatus}
+        onServerStatusChange={setServerStatus}
         firebaseConfigured={isFirebaseConfigured}
         onSeedFirestore={handleSeedFirestore}
         seeding={seeding}

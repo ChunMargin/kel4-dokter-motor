@@ -79,10 +79,18 @@ if not models:
     print("  /v1/models : tidak ada model terdeteksi")
 else:
     for m in models:
-        meta = m.get("meta", {})
-        n_ctx = meta.get("n_ctx", "?")
+        meta = m.get("meta") or {}
+        st = (m.get("status") or {}).get("value")
+        n_ctx = meta.get("n_ctx")
+        if not n_ctx:
+            args = (m.get("status") or {}).get("args") or []
+            for i, a in enumerate(args):
+                if a in ("--ctx-size", "-c") and i + 1 < len(args):
+                    n_ctx = args[i + 1]
+                    break
         ftype = meta.get("ftype", "?")
-        print(f"  /v1/models : id={m.get('id')} | n_ctx={n_ctx} | quant={ftype}")
+        st_str = f" | status={st}" if st else ""
+        print(f"  /v1/models : id={m.get('id')} | n_ctx={n_ctx or '?'} | quant={ftype}{st_str}")
 PY
 
 echo ""

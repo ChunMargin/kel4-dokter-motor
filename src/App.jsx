@@ -15,7 +15,6 @@ import {
   loadLlamaConfig,
   saveLlamaConfig,
   requestLlamaDiagnosis,
-  runOfflineRuleFallback,
 } from './services/llmService';
 import TrendCharts from './components/TrendCharts';
 import PrescriptivePanel from './components/PrescriptivePanel';
@@ -153,12 +152,6 @@ export default function App() {
       setAiLoading(false);
       setAiStreamProgress(null);
     }
-  };
-
-  const handleRunOfflineFallback = () => {
-    setAiError('');
-    const res = runOfflineRuleFallback(activeRows);
-    setAiResult(res);
   };
 
   const handleSaveSettings = (nextCfg) => {
@@ -365,7 +358,6 @@ export default function App() {
           error={aiError}
           llamaConfig={llamaConfig}
           onRunLlama={handleRunLlama}
-          onRunOfflineFallback={handleRunOfflineFallback}
           onOpenSettings={() => setSettingsOpen(true)}
         />
 

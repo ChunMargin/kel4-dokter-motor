@@ -6,7 +6,7 @@
 
 **Main devices:** ESP32-S3, piezoelectric sensors, DS18B20, Firebase Firestore, React, and Vite
 
-Motor Doctor collects or simulates motor temperature and vibration data, aggregates daily readings in Firestore, and displays them in a dashboard. Operators can request an analysis of the latest seven days from a local OpenAI-compatible LLM server or use the offline rule-based analysis.
+Motor Doctor collects or simulates motor temperature and vibration data, aggregates daily readings in Firestore, and displays them in a dashboard. Operators can request an analysis of the latest seven days from a local OpenAI-compatible LLM server.
 
 > **Prototype status:** The real-sensor firmware currently reads two piezo sensors and two DS18B20 sensors, reports readings to the serial console, and attempts to sync daily summaries to Firestore. Current sensing, fan control, and relay control are not implemented; current/PWM values sent by the real-sensor firmware remain at their default zero values, and no emergency trip is measured. Use the simulation firmware to try dashboard scenarios. AI diagnoses are decision-support only, not a substitute for technician inspection or safety protection equipment.
 
@@ -29,7 +29,7 @@ Motor Doctor collects or simulates motor temperature and vibration data, aggrega
 ## System flow
 
 <p align="center">
-  <img src="docs/diagrams/system-flow.svg" alt="Motor Doctor flowchart: real sensors or an ESP32-S3 simulator write to Firestore, which feeds the dashboard and local LLM or offline diagnosis." width="100%">
+  <img src="docs/diagrams/system-flow.svg" alt="Motor Doctor flowchart: real sensors or an ESP32-S3 simulator write to Firestore, which feeds the dashboard and local LLM." width="100%">
 </p>
 
 The diagram source is [`docs/diagrams/system-flow.svg`](docs/diagrams/system-flow.svg).
@@ -37,7 +37,7 @@ The diagram source is [`docs/diagrams/system-flow.svg`](docs/diagrams/system-flo
 1. **Telemetry source:** real firmware reads temperature and vibration sensors; simulation firmware generates four test scenarios.
 2. **Storage:** simulation firmware and real-sensor firmware (when Wi-Fi, NTP, and Firebase are configured) write daily aggregates to `daily_summary`.
 3. **Visualization:** the dashboard receives Firestore data in real time, or uses its local demo dataset when Firebase is not enabled or has no data.
-4. **Diagnosis:** the diagnosis button sends up to seven daily rows to a local LLM server. **Offline Simulation** runs local rules without an LLM server.
+4. **Diagnosis:** the diagnosis button sends up to seven daily rows to a local LLM server.
 5. **Diagnosis history:** when Firebase is configured, the app also attempts to save diagnoses to `ai_diagnoses`.
 
 ## Features
@@ -47,7 +47,6 @@ The diagram source is [`docs/diagrams/system-flow.svg`](docs/diagrams/system-flo
 - Four demo scenarios: normal, unbalance, bearing, and overload.
 - Real-time Firestore listener for `daily_summary`.
 - Prescriptive analysis through a local OpenAI-compatible chat-completions server.
-- Offline, rule-based diagnosis fallback.
 - Two ESP32-S3 firmware projects: real sensor acquisition and a sensor-free data generator.
 
 ## Components and documentation
@@ -150,10 +149,9 @@ Replace the folder with `firmware esp32-s3\Simulate-tanpa sensor` for the simula
 3. If Firebase is enabled, select **Firestore Live** to monitor the seven most recent dated documents. The dashboard falls back to demo data when the collection is empty.
 4. Review the KPI cards, temperature/vibration/current charts, and daily table.
 5. Click **Diagnosa Kondisi Motor (AI)** to request a diagnosis from the LLM server; configure the endpoint and model under **Pengaturan Server**.
-6. Click **Simulasi Offline** to see a local diagnosis without an LLM server.
-7. If Firebase is enabled, populate test records via **Pengaturan Server → Seed Demo 7 Hari ke Firestore**. AI diagnoses are also attempted in the `ai_diagnoses` collection.
+6. If Firebase is enabled, populate test records via **Pengaturan Server → Seed Demo 7 Hari ke Firestore**. AI diagnoses are also attempted in the `ai_diagnoses` collection.
 
-**Offline Simulation is not model inference:** it uses rules built into the app. AI diagnosis requires a running model endpoint and a JSON response that the app can parse.
+Diagnosis requires a running LLM endpoint and a JSON response that the app can parse.
 
 ## Set up a local LLM server
 

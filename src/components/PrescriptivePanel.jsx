@@ -8,7 +8,6 @@ import {
   ChevronDown,
   ChevronUp,
   Activity,
-  FlaskConical,
   LoaderCircle,
 } from 'lucide-react';
 
@@ -85,7 +84,6 @@ export default function PrescriptivePanel({
   error,
   llamaConfig,
   onRunLlama,
-  onRunOfflineFallback,
   onOpenSettings,
 }) {
   const [showInspector, setShowInspector] = useState(false);
@@ -139,17 +137,6 @@ export default function PrescriptivePanel({
           <button
             type="button"
             disabled={loading}
-            onClick={onRunOfflineFallback}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-300 transition-colors duration-150 hover:bg-slate-700 disabled:opacity-50"
-            title="Uji alur UI tanpa menyalakan server LLaMA"
-          >
-            <FlaskConical className="h-4 w-4 text-slate-400" />
-            Simulasi Offline
-          </button>
-
-          <button
-            type="button"
-            disabled={loading}
             onClick={onRunLlama}
             className="inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-4 py-2 text-xs font-medium text-slate-950 transition-colors duration-150 hover:bg-cyan-400 disabled:cursor-not-allowed disabled:opacity-60"
           >
@@ -164,8 +151,7 @@ export default function PrescriptivePanel({
           <p className="font-medium">Tidak dapat menghubungi server LLaMA lokal</p>
           <p className="mt-2 text-rose-300">{error}</p>
           <p className="mt-2 text-slate-300">
-            Pastikan <code className="rounded bg-slate-900 px-1">llama-server</code> atau Ollama sedang berjalan, atau gunakan{' '}
-            <strong>Simulasi Offline</strong> untuk melihat pratinjau hasil.
+            Pastikan <code className="rounded bg-slate-900 px-1">llama-server</code> atau Ollama sedang berjalan dan endpoint-nya sudah benar.
           </p>
         </div>
       )}

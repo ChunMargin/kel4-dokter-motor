@@ -6,7 +6,7 @@
 
 **Perangkat utama:** ESP32-S3, sensor piezoelektrik, DS18B20, Firebase Firestore, React, dan Vite
 
-Dokter Motor mengumpulkan atau menyimulasikan data suhu dan getaran motor, merangkum data harian ke Firestore, lalu menampilkannya pada dashboard. Operator dapat meminta analisis kondisi tujuh hari terakhir dari server LLM lokal yang kompatibel dengan OpenAI, atau menggunakan analisis aturan offline.
+Dokter Motor mengumpulkan atau menyimulasikan data suhu dan getaran motor, merangkum data harian ke Firestore, lalu menampilkannya pada dashboard. Operator dapat meminta analisis kondisi tujuh hari terakhir dari server LLM lokal yang kompatibel dengan OpenAI.
 
 > **Status prototipe:** firmware sensor nyata saat ini membaca dua piezo dan dua DS18B20, menampilkan data di Serial Monitor, dan mencoba sinkronisasi Firestore. Sensor arus, kipas, dan relay belum diimplementasikan; nilai arus/PWM yang dikirim firmware nyata masih nilai bawaan nol dan trip darurat tidak diukur. Gunakan firmware simulasi untuk mencoba skenario data dashboard. Hasil diagnosis AI adalah dukungan keputusan, bukan pengganti pemeriksaan teknisi atau perangkat proteksi keselamatan.
 
@@ -29,7 +29,7 @@ Dokter Motor mengumpulkan atau menyimulasikan data suhu dan getaran motor, meran
 ## Alur sistem
 
 <p align="center">
-  <img src="docs/diagrams/system-flow.svg" alt="Flowchart alur sistem Dokter Motor dari sensor nyata atau simulator ESP32-S3, melalui Firestore ke dashboard, lalu ke analisis LLM lokal atau aturan offline." width="100%">
+  <img src="docs/diagrams/system-flow.svg" alt="Flowchart alur sistem Dokter Motor dari sensor nyata atau simulator ESP32-S3, melalui Firestore ke dashboard, lalu ke analisis LLM lokal." width="100%">
 </p>
 
 Diagram sumber berada di [`docs/diagrams/system-flow.svg`](docs/diagrams/system-flow.svg).
@@ -37,7 +37,7 @@ Diagram sumber berada di [`docs/diagrams/system-flow.svg`](docs/diagrams/system-
 1. **Sumber telemetri:** firmware nyata membaca sensor suhu dan getaran; firmware simulasi menghasilkan empat skenario uji.
 2. **Penyimpanan:** firmware simulasi dan firmware sensor nyata (setelah Wi-Fi, NTP, dan Firebase dikonfigurasi) menulis agregat harian ke `daily_summary`.
 3. **Visualisasi:** dashboard menerima data Firestore secara real-time, atau menggunakan dataset demo lokal jika Firebase tidak diaktifkan / belum memiliki data.
-4. **Diagnosis:** tombol diagnosis mengirim maksimal tujuh baris data ke server LLM lokal. Tombol **Simulasi Offline** menjalankan aturan lokal tanpa server LLM.
+4. **Diagnosis:** tombol diagnosis mengirim maksimal tujuh baris data ke server LLM lokal.
 5. **Riwayat diagnosis:** saat Firebase dikonfigurasi, hasil diagnosis juga dicoba untuk disimpan ke `ai_diagnoses`.
 
 ## Fitur
@@ -150,10 +150,9 @@ Ganti folder dengan `firmware esp32-s3\Simulate-tanpa sensor` untuk project simu
 3. Jika Firebase aktif, pilih **Firestore Live** untuk memantau tujuh dokumen bertanggal terbaru. Saat koleksi kosong, data demo ditampilkan sebagai fallback.
 4. Periksa kartu KPI, grafik suhu/getaran/arus, dan tabel harian.
 5. Klik **Diagnosa Kondisi Motor (AI)** untuk meminta diagnosis server LLM; atur endpoint dan model melalui **Pengaturan Server**.
-6. Klik **Simulasi Offline** untuk melihat diagnosis lokal tanpa server LLM.
-7. Jika Firebase aktif, pengisian demo dapat dilakukan melalui **Pengaturan Server → Seed Demo 7 Hari ke Firestore**. Diagnosis AI yang dihasilkan juga dicoba dicatat ke `ai_diagnoses`.
+6. Jika Firebase aktif, pengisian demo dapat dilakukan melalui **Pengaturan Server → Seed Demo 7 Hari ke Firestore**. Diagnosis AI yang dihasilkan juga dicoba dicatat ke `ai_diagnoses`.
 
-**Simulasi Offline bukan inferensi model:** hasilnya dibuat oleh aturan yang tertanam di aplikasi. Diagnosis AI membutuhkan endpoint model yang aktif serta format respons JSON yang dapat diproses aplikasi.
+Diagnosis membutuhkan endpoint LLM yang aktif serta format respons JSON yang dapat diproses aplikasi.
 
 ## Menyiapkan server LLM lokal
 

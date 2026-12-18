@@ -1,13 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Activity,
-  Thermometer,
-  Zap,
-  Waves,
-  Fan,
   Database,
   Settings,
-  ShieldAlert,
   CalendarDays,
 } from 'lucide-react';
 import { isFirebaseConfigured } from './config/firebase';
@@ -27,30 +21,35 @@ import TrendCharts from './components/TrendCharts';
 import PrescriptivePanel from './components/PrescriptivePanel';
 import LlamaSettingsModal from './components/LlamaSettingsModal';
 
-function KpiCard({ title, value, sub, icon: Icon, accent, statusText, statusTone }) {
+function KpiCard({ title, value, sub, statusText, statusTone, pairedSensors = false }) {
   const toneClasses = {
-    normal: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-    warn: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-    crit: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+    normal: 'bg-emerald-400',
+    warn: 'bg-amber-400',
+    crit: 'bg-rose-400',
+  };
+  const textToneClasses = {
+    normal: 'text-emerald-300',
+    warn: 'text-amber-300',
+    crit: 'text-rose-300',
   };
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-4 shadow-sm">
-      <div className="flex items-start justify-between gap-2">
-        <div className="text-xs font-medium text-slate-400">{title}</div>
-        <div className={`rounded-lg p-2 ${accent}`}>
-          <Icon className="h-4 w-4" />
-        </div>
-      </div>
-      <div className="mt-2 font-mono text-2xl font-bold tracking-tight text-white">{value}</div>
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <span className="text-[11px] text-slate-400">{sub}</span>
+    <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+      <div className="text-xs font-medium text-slate-400">{title}</div>
+      <div className="mt-3 font-mono text-2xl font-medium tabular-nums text-slate-100">{value}</div>
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <span className="inline-flex min-w-0 items-center gap-2 text-xs text-slate-400">
+          {pairedSensors && (
+            <span aria-hidden="true" className="inline-flex shrink-0 items-center gap-1">
+              <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" />
+              <span className="h-1.5 w-1.5 rounded-full bg-slate-500" />
+            </span>
+          )}
+          {sub}
+        </span>
         {statusText && (
-          <span
-            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-              toneClasses[statusTone] || toneClasses.normal
-            }`}
-          >
+          <span className={`inline-flex shrink-0 items-center gap-2 text-xs ${textToneClasses[statusTone] || textToneClasses.normal}`}>
+            <span className={`h-1.5 w-1.5 rounded-full ${toneClasses[statusTone] || toneClasses.normal}`} />
             {statusText}
           </span>
         )}
@@ -104,12 +103,12 @@ export default function App() {
   const tempTone =
     latest.t_avg >= 50 ? 'crit' : latest.t_avg >= 40 ? 'warn' : 'normal';
   const tempLabel =
-    latest.t_avg >= 50 ? 'PANAS' : latest.t_avg >= 40 ? 'HANGAT' : 'NORMAL';
+    latest.t_avg >= 50 ? 'Panas' : latest.t_avg >= 40 ? 'Hangat' : 'Normal';
 
   const vibTone =
     latest.v_rms >= 180 ? 'crit' : latest.v_rms >= 60 ? 'warn' : 'normal';
   const vibLabel =
-    latest.v_rms >= 180 ? 'TINGGI' : latest.v_rms >= 60 ? 'WASPADA' : 'STABIL';
+    latest.v_rms >= 180 ? 'Tinggi' : latest.v_rms >= 60 ? 'Waspada' : 'Stabil';
 
   const currTone =
     latest.emergency_trip || latest.i_avg >= 2.5
@@ -118,10 +117,10 @@ export default function App() {
       ? 'warn'
       : 'normal';
   const currLabel = latest.emergency_trip
-    ? 'TRIP!'
+    ? 'Trip'
     : latest.i_avg >= 2.5
-    ? 'BERAT'
-    : 'NORMAL';
+    ? 'Berat'
+    : 'Normal';
 
   const handleSelectScenario = (key) => {
     setDemoScenarioKey(key);
@@ -183,40 +182,37 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-slate-800 bg-slate-950">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-6 py-3 sm:px-8">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-500/15 text-cyan-400 ring-1 ring-cyan-500/30">
-              <Activity className="h-5 w-5" />
-            </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-base font-bold tracking-tight text-white sm:text-lg">
-                  IIoT Machine Health Monitoring
+                <h1 className="text-lg font-semibold text-slate-100">
+                  Dokter Motor
                 </h1>
-                <span className="rounded-full border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-300">
+                <span className="text-xs text-slate-500">
                   Kelompok 4
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Condition-Based Prescriptive Maintenance • ESP32-S3 + Firestore + Local LLaMA
+                Pemantauan kondisi motor · ESP32-S3 · Firestore · LLaMA lokal
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Switch sumber data */}
-            <div className="inline-flex rounded-xl border border-slate-800 bg-slate-900 p-1 text-xs">
+            <div className="inline-flex rounded-lg border border-slate-800 bg-slate-900 p-1 text-xs">
               <button
                 type="button"
                 onClick={() => setDataSource('demo')}
-                className={`rounded-lg px-2.5 py-1 font-medium transition ${
+                className={`rounded-md px-3 py-2 font-medium transition-colors duration-150 ${
                   dataSource === 'demo'
-                    ? 'bg-cyan-500/20 text-cyan-300'
+                    ? 'bg-slate-800 text-slate-100'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Mode Demo (7 Hari)
+                Mode demo · 7 hari
               </button>
               <button
                 type="button"
@@ -227,51 +223,51 @@ export default function App() {
                     ? 'Tampilkan koleksi daily_summary dari Firestore'
                     : 'Isi .env.local untuk mengaktifkan Firestore live'
                 }
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                className={`inline-flex items-center gap-2 rounded-md px-3 py-2 font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${
                   dataSource === 'firestore'
-                    ? 'bg-emerald-500/20 text-emerald-300'
+                    ? 'bg-slate-800 text-slate-100'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                <Database className="h-3 w-3" />
-                Firestore Live
+                <Database className="h-4 w-4 text-slate-400" />
+                Firestore live
               </button>
             </div>
 
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-slate-700 hover:bg-slate-800"
+              className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 transition-colors duration-150 hover:bg-slate-800"
             >
-              <Settings className="h-3.5 w-3.5 text-cyan-400" />
-              Pengaturan Server
+              <Settings className="h-4 w-4 text-slate-400" />
+              Pengaturan server
             </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-[1440px] space-y-8 px-6 py-8 sm:px-8">
         {/* Banner Skenario Demo / Info Firestore */}
         {dataSource === 'demo' ? (
-          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 lg:flex-row lg:items-center">
+          <div className="flex flex-col justify-between gap-4 rounded-xl border border-slate-800 bg-slate-900 p-5 lg:flex-row lg:items-center">
             <div>
-              <div className="text-xs font-semibold text-cyan-300">
-                Simulasi Dataset 7 Hari ({DEMO_SCENARIOS[demoScenarioKey]?.label})
+              <div className="text-sm font-medium text-slate-200">
+                Data simulasi · 7 hari · {DEMO_SCENARIOS[demoScenarioKey]?.label}
               </div>
-              <p className="mt-0.5 text-xs text-slate-400">
+              <p className="mt-1 text-xs text-slate-400">
                 {DEMO_SCENARIOS[demoScenarioKey]?.description}
               </p>
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {Object.values(DEMO_SCENARIOS).map((sc) => (
                 <button
                   key={sc.key}
                   type="button"
                   onClick={() => handleSelectScenario(sc.key)}
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+                  className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors duration-150 ${
                     demoScenarioKey === sc.key
-                      ? 'border-cyan-500/50 bg-cyan-500/15 text-cyan-200'
-                      : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                      ? 'border-slate-600 bg-slate-800 text-slate-100'
+                      : 'border-slate-800 bg-slate-950 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
                   }`}
                 >
                   {sc.key === 'normal'
@@ -286,7 +282,7 @@ export default function App() {
             </div>
           </div>
         ) : (
-          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-200">
+          <div className="rounded-xl border border-slate-800 bg-slate-900 p-4 text-xs text-slate-300">
             {firestoreError ? (
               <span className="text-rose-300">Error Firestore: {firestoreError}</span>
             ) : firestoreRows.length === 0 ? (
@@ -305,25 +301,23 @@ export default function App() {
         {/* KPI Cards */}
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <KpiCard
-            title="Suhu Motor (2x DS18B20)"
+            title="Suhu motor (2× DS18B20)"
             value={`${Number(latest.t_avg ?? 0).toFixed(1)} °C`}
             sub={`T1: ${Number(latest.t1_avg ?? latest.t_avg ?? 0).toFixed(1)}°C • T2: ${Number(
               latest.t2_avg ?? latest.t_avg ?? 0
-            ).toFixed(1)}°C • Max ${Number(latest.t_max ?? 0).toFixed(1)}°C`}
-            icon={Thermometer}
-            accent="bg-sky-500/15 text-sky-400"
+            ).toFixed(1)}°C • Maks. ${Number(latest.t_max ?? 0).toFixed(1)}°C`}
+            pairedSensors
             statusText={tempLabel}
             statusTone={tempTone}
           />
 
           <KpiCard
-            title="Getaran RMS (2x Piezo)"
+            title="Getaran RMS (2× piezo)"
             value={`${Number(latest.v_rms ?? 0).toFixed(1)} mV`}
-            sub={`P1: ${Number(latest.v1_rms ?? latest.v_rms ?? 0).toFixed(0)} mV • P2: ${Number(
+            sub={`P1: ${Number(latest.v1_rms ?? latest.v_rms ?? 0).toFixed(1)} mV • P2: ${Number(
               latest.v2_rms ?? latest.v_rms ?? 0
-            ).toFixed(0)} mV`}
-            icon={Waves}
-            accent="bg-violet-500/15 text-violet-400"
+            ).toFixed(1)} mV`}
+            pairedSensors
             statusText={vibLabel}
             statusTone={vibTone}
           />
@@ -332,8 +326,6 @@ export default function App() {
             title="Arus Beban Motor"
             value={`${Number(latest.i_avg ?? 0).toFixed(2)} A`}
             sub={`Puncak harian: ${Number(latest.i_max ?? 0).toFixed(2)} A`}
-            icon={Zap}
-            accent="bg-emerald-500/15 text-emerald-400"
             statusText={currLabel}
             statusTone={currTone}
           />
@@ -343,26 +335,20 @@ export default function App() {
             value={`${Number(latest.fan_pwm_avg ?? 0).toFixed(0)}% PWM`}
             sub={
               latest.emergency_trip
-                ? 'Relay Emergency Trip Aktif!'
+                ? 'Proteksi trip aktif'
                 : `Data terakhir: ${latest.date || '-'}`
             }
-            icon={latest.emergency_trip ? ShieldAlert : Fan}
-            accent={
-              latest.emergency_trip
-                ? 'bg-rose-500/15 text-rose-400'
-                : 'bg-amber-500/15 text-amber-400'
-            }
-            statusText={latest.emergency_trip ? 'ALARM' : 'AMAN'}
+            statusText={latest.emergency_trip ? 'Alarm' : 'Aman'}
             statusTone={latest.emergency_trip ? 'crit' : 'normal'}
           />
         </section>
 
         {/* Grafik Historis 7 Hari */}
-        <section className="space-y-3">
+        <section className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-200">
-              <CalendarDays className="h-4 w-4 text-cyan-400" />
-              Visualisasi Riwayat 7 Hari Terakhir
+            <h2 className="flex items-center gap-2 text-base font-medium text-slate-200">
+              <CalendarDays className="h-4 w-4 text-slate-400" />
+              Tren sensor · 7 hari terakhir
             </h2>
             <span className="text-xs text-slate-500">
               Arahkan kursor ke grafik untuk melihat rincian per tanggal
@@ -384,9 +370,9 @@ export default function App() {
         />
 
         {/* Tabel Ringkasan 7 Hari */}
-        <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-          <h3 className="mb-3 text-sm font-semibold text-slate-200">
-            Log Dokumen <code className="text-cyan-300">daily_summary</code> (7 Hari)
+        <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+          <h3 className="mb-4 text-sm font-medium text-slate-200">
+            Ringkasan harian <code className="font-mono text-slate-400">daily_summary</code> · 7 hari
           </h3>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -402,9 +388,9 @@ export default function App() {
                   <th className="py-2 font-medium">Proteksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70 font-mono text-slate-300">
+              <tbody className="divide-y divide-slate-800 font-mono tabular-nums text-slate-300">
                 {activeRows.map((r) => (
-                  <tr key={r.date} className="hover:bg-slate-800/30">
+                  <tr key={r.date} className="transition-colors duration-150 hover:bg-slate-800/50">
                     <td className="py-2 pr-4 text-slate-200">{r.date}</td>
                     <td className="py-2 pr-4">
                       {Number(r.t_avg).toFixed(1)} / {Number(r.t_max).toFixed(1)}
@@ -415,8 +401,8 @@ export default function App() {
                     </td>
                     <td className="py-2 pr-4">{Number(r.v_rms).toFixed(1)}</td>
                     <td className="py-2 pr-4 text-slate-400">
-                      {Number(r.v1_rms ?? r.v_rms).toFixed(0)} /{' '}
-                      {Number(r.v2_rms ?? r.v_rms).toFixed(0)}
+                      {Number(r.v1_rms ?? r.v_rms).toFixed(1)} /{' '}
+                      {Number(r.v2_rms ?? r.v_rms).toFixed(1)}
                     </td>
                     <td className="py-2 pr-4">
                       {Number(r.i_avg).toFixed(2)} / {Number(r.i_max ?? r.i_avg).toFixed(2)}
@@ -424,12 +410,12 @@ export default function App() {
                     <td className="py-2 pr-4">{Number(r.fan_pwm_avg ?? 0)}%</td>
                     <td className="py-2">
                       {r.emergency_trip ? (
-                        <span className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300">
-                          TRIP
+                        <span className="text-xs font-medium text-rose-300">
+                          Trip
                         </span>
                       ) : (
-                        <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
-                          OK
+                        <span className="text-xs font-medium text-emerald-300">
+                          Normal
                         </span>
                       )}
                     </td>

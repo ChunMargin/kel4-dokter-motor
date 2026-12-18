@@ -35,35 +35,6 @@ export default function LlamaSettingsModal({
     setTesting(false);
   };
 
-  const applyPreset = (preset) => {
-    setTestResult(null);
-    if (preset === 'llamacpp') {
-      setForm((prev) => ({
-        ...prev,
-        endpoint: '/api/llm/v1/chat/completions',
-        model: 'qwen3.5-9b-ud-q4_k_xl',
-maxTokens: 8192,
-        enableThinking: false,
-      }));
-    } else if (preset === 'ollama') {
-      setForm((prev) => ({
-        ...prev,
-        endpoint: 'http://127.0.0.1:11434/v1/chat/completions',
-        model: 'llama3.1',
-maxTokens: 8192,
-        enableThinking: false,
-      }));
-    } else if (preset === 'lmstudio') {
-      setForm((prev) => ({
-        ...prev,
-        endpoint: 'http://127.0.0.1:1234/v1/chat/completions',
-        model: 'local-model',
-maxTokens: 8192,
-        enableThinking: false,
-      }));
-    }
-  };
-
   const handleSubmit = (e) => {
     e.preventDefault();
     onSave({
@@ -79,56 +50,25 @@ maxTokens: 8192,
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900 p-5 shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+      <div className="max-h-[calc(100vh-32px)] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <div className="flex items-center gap-2">
-            <Server className="h-4 w-4 text-cyan-400" />
-            <h3 className="text-sm font-semibold text-white">
-              Konfigurasi Local LLaMA Server &amp; Firestore
+            <Server className="h-4 w-4 text-slate-400" />
+            <h3 className="text-sm font-medium text-slate-100">
+              Konfigurasi server LLaMA lokal dan Firestore
             </h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+            className="rounded-md p-2 text-slate-400 transition-colors duration-150 hover:bg-slate-800 hover:text-slate-100"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <div>
-            <div className="mb-1.5 flex items-center justify-between">
-              <label className="text-xs font-medium text-slate-300">
-                Preset Server Lokal
-              </label>
-              <div className="flex gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => applyPreset('llamacpp')}
-                  className="rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] text-slate-200 hover:border-cyan-500/50"
-                >
-                  llama.cpp (:8080 proxy)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyPreset('ollama')}
-                  className="rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] text-slate-200 hover:border-cyan-500/50"
-                >
-                  Ollama (:11434)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyPreset('lmstudio')}
-                  className="rounded-md border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] text-slate-200 hover:border-cyan-500/50"
-                >
-                  LM Studio (:1234)
-                </button>
-              </div>
-            </div>
-          </div>
-
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-300">
               Endpoint Chat Completions (OpenAI-compatible)
@@ -140,11 +80,11 @@ maxTokens: 8192,
                 setForm({ ...form, endpoint: e.target.value });
                 setTestResult(null);
               }}
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500"
               placeholder="/api/llm/v1/chat/completions"
               required
             />
-            <p className="mt-1 text-[11px] text-slate-500">
+            <p className="mt-2 text-xs text-slate-400">
               Default <code className="text-slate-300">/api/llm/v1/chat/completions</code> melewati Vite proxy ke{' '}
               <code className="text-slate-300">VITE_LLAMA_PROXY_TARGET</code> (bebas CORS).
             </p>
@@ -159,7 +99,7 @@ maxTokens: 8192,
                 <select
                   value={form.model}
                   onChange={(e) => setForm({ ...form, model: e.target.value })}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500"
                 >
                   {form.model && !testResult.modelIds.includes(form.model) && (
                     <option value={form.model}>{form.model} (saat ini)</option>
@@ -175,11 +115,11 @@ maxTokens: 8192,
                   type="text"
                   value={form.model}
                   onChange={(e) => setForm({ ...form, model: e.target.value })}
-                  className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500"
                   placeholder="Uji koneksi untuk memuat model"
                 />
               )}
-              <p className="mt-1 text-[10px] text-slate-500">
+              <p className="mt-2 text-xs text-slate-400">
                 {testResult?.ok && testResult.modelIds?.length
                   ? `${testResult.modelIds.length} model ditemukan di server.`
                   : 'Klik Test Koneksi LLaMA untuk memuat daftar model dari server.'}
@@ -188,7 +128,7 @@ maxTokens: 8192,
 
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-300">
-                Temperature (Anti-Halusinasi: 0.1 - 0.2)
+                Temperatur
               </label>
               <input
                 type="number"
@@ -197,7 +137,7 @@ maxTokens: 8192,
                 max="1"
                 value={form.temperature}
                 onChange={(e) => setForm({ ...form, temperature: e.target.value })}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500"
               />
             </div>
           </div>
@@ -205,7 +145,7 @@ maxTokens: 8192,
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-300">
-                Max Tokens Output
+                Batas token keluaran
               </label>
               <input
                 type="number"
@@ -214,24 +154,24 @@ maxTokens: 8192,
 max="32768"
                 value={form.maxTokens ?? 8192}
                 onChange={(e) => setForm({ ...form, maxTokens: e.target.value })}
-                className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500"
               />
-              <p className="mt-1 text-[10px] text-slate-500">
+              <p className="mt-2 text-xs text-slate-400">
                 Mode Thinking memakai token output; pastikan context size (n_ctx) server juga mencukupi.
               </p>
             </div>
 
             <div className="flex flex-col justify-end">
-              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200">
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200">
                 <input
                   type="checkbox"
                   checked={Boolean(form.enableThinking)}
                   onChange={(e) => setForm({ ...form, enableThinking: e.target.checked })}
                   className="h-3.5 w-3.5 accent-cyan-500"
                 />
-                <span>Mode Thinking / Reasoning</span>
+                <span>Mode penalaran</span>
               </label>
-              <p className="mt-1 text-[10px] text-slate-500">
+              <p className="mt-2 text-xs text-slate-400">
                 Aktifkan dengan Max Tokens besar (default 8000) agar proses reasoning &amp; output JSON selesai utuh.
               </p>
             </div>
@@ -239,39 +179,39 @@ max="32768"
 
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-300">
-              Bearer API Key (Opsional)
+              Kunci API Bearer (opsional)
             </label>
             <input
               type="password"
               value={form.apiKey}
               onChange={(e) => setForm({ ...form, apiKey: e.target.value })}
-              className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500"
               placeholder="Kosongkan jika server lokal tanpa auth"
             />
           </div>
 
           {/* Test Connection */}
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950 p-4">
             <button
               type="button"
               disabled={testing}
               onClick={handleTest}
-              className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+              className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 transition-colors duration-150 hover:bg-slate-700 disabled:opacity-50"
             >
-              {testing ? 'Menguji...' : 'Test Koneksi LLaMA'}
+              {testing ? 'Menguji...' : 'Uji koneksi LLaMA'}
             </button>
 
             {testResult && (
               <div
                 className={`flex items-center gap-1.5 text-xs ${
-                  testResult.ok ? 'text-emerald-400' : 'text-rose-400'
+                  testResult.ok ? 'text-emerald-300' : 'text-rose-300'
                 }`}
               >
                 {testResult.ok ? (
                   <>
                     <CheckCircle2 className="h-4 w-4 shrink-0" />
                     <span>
-                      Terhubung!{' '}
+                      Terhubung{' '}
                       {testResult.modelIds?.length
                         ? `Model: ${testResult.modelIds.join(', ')}`
                         : 'Server siap'}
@@ -289,12 +229,12 @@ max="32768"
           </div>
 
           {/* Status Firestore */}
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950 p-4">
             <div className="flex items-center gap-2 text-xs">
-              <Database className="h-4 w-4 text-amber-400" />
+              <Database className="h-4 w-4 text-slate-400" />
               <span className="text-slate-300">
                 Firestore:{' '}
-                <strong className={firebaseConfigured ? 'text-emerald-400' : 'text-amber-300'}>
+                <strong className={firebaseConfigured ? 'font-medium text-emerald-300' : 'font-medium text-amber-300'}>
                   {firebaseConfigured ? 'Terkonfigurasi (.env.local)' : 'Mode Demo (Belum diisi)'}
                 </strong>
               </span>
@@ -305,7 +245,7 @@ max="32768"
                 type="button"
                 disabled={seeding}
                 onClick={onSeedFirestore}
-                className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-300 hover:bg-amber-500/20 disabled:opacity-50"
+                className="rounded-lg border border-amber-400/20 bg-amber-400/5 px-3 py-2 text-xs font-medium text-amber-200 transition-colors duration-150 hover:bg-amber-400/10 disabled:opacity-50"
               >
                 {seeding ? 'Mengirim...' : 'Seed Demo 7 Hari ke Firestore'}
               </button>
@@ -316,13 +256,13 @@ max="32768"
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800"
+              className="rounded-lg border border-slate-700 px-4 py-2 text-xs font-medium text-slate-300 transition-colors duration-150 hover:bg-slate-800"
             >
               Batal
             </button>
             <button
               type="submit"
-              className="rounded-xl bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400"
+              className="rounded-lg bg-cyan-500 px-4 py-2 text-xs font-medium text-slate-950 transition-colors duration-150 hover:bg-cyan-400"
             >
               Simpan Pengaturan
             </button>

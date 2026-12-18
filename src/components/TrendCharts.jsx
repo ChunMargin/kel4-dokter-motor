@@ -3,20 +3,20 @@ import React, { useState } from 'react';
 /**
  * Grafik SVG responsif 7-hari tanpa dependensi berat.
  */
-function SevenDayChart({ title, unit, rows, series, threshold }) {
+function SevenDayChart({ title, unit, rows, series, threshold, featured = false }) {
   const [hoverIdx, setHoverIdx] = useState(null);
 
   if (!rows?.length) {
     return (
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-        <h3 className="text-sm font-semibold text-slate-200">{title}</h3>
-        <p className="mt-6 text-center text-xs text-slate-500">Belum ada data 7 hari.</p>
+      <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+        <h3 className="text-sm font-medium text-slate-200">{title}</h3>
+        <p className="mt-6 text-center text-xs text-slate-500">Belum ada data 7 hari</p>
       </div>
     );
   }
 
   const width = 560;
-  const height = 210;
+  const height = featured ? 340 : 210;
   const pad = { top: 18, right: 16, bottom: 30, left: 42 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
@@ -44,36 +44,36 @@ function SevenDayChart({ title, unit, rows, series, threshold }) {
   const activeRow = rows[activeIdx];
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 shadow-sm">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+    <div className={`min-w-0 rounded-xl border border-slate-800 bg-slate-900 p-5 ${featured ? 'lg:row-span-2' : ''}`}>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold text-slate-100">{title}</h3>
+          <h3 className="text-sm font-medium text-slate-100">{title}</h3>
           <p className="text-xs text-slate-400">
             {activeRow?.date}:{' '}
             {series.map((s, idx) => (
-              <span key={s.key} className="mr-2.5 inline-flex items-center gap-1">
+              <span key={s.key} className="mr-3 inline-flex items-center gap-2">
                 <span
                   className="inline-block h-2 w-2 rounded-full"
                   style={{ backgroundColor: s.color }}
                 />
                 <span className="text-slate-300">
                   {s.label}:{' '}
-                  <strong className="font-mono text-white">
+                  <strong className="font-mono font-medium tabular-nums text-slate-100">
                     {Number(activeRow?.[s.key] ?? 0).toFixed(s.decimals ?? 1)} {unit}
                   </strong>
                 </span>
-                {idx < series.length - 1 ? '' : ''}
               </span>
             ))}
           </p>
         </div>
       </div>
 
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        className="w-full overflow-visible select-none"
-        onMouseLeave={() => setHoverIdx(null)}
-      >
+      <div className="overflow-x-auto">
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="w-full min-w-[560px] max-w-none overflow-visible select-none"
+          onMouseLeave={() => setHoverIdx(null)}
+        >
         {/* Grid horizontal */}
         {[0, 0.25, 0.5, 0.75, 1].map((t) => {
           const y = pad.top + t * plotH;
@@ -85,14 +85,13 @@ function SevenDayChart({ title, unit, rows, series, threshold }) {
                 y1={y}
                 x2={width - pad.right}
                 y2={y}
-                stroke="#1e293b"
-                strokeDasharray="3 3"
+                stroke="#343438"
               />
               <text
                 x={pad.left - 6}
                 y={y + 3}
                 textAnchor="end"
-                className="fill-slate-500 text-[10px] font-mono"
+                className="fill-slate-500 text-xs font-mono"
               >
                 {val.toFixed(yMax - yMin < 10 ? 1 : 0)}
               </text>
@@ -108,16 +107,16 @@ function SevenDayChart({ title, unit, rows, series, threshold }) {
               y1={yPos(threshold.value)}
               x2={width - pad.right}
               y2={yPos(threshold.value)}
-              stroke={threshold.color || '#f59e0b'}
-              strokeWidth="1.2"
-              strokeDasharray="5 4"
+              stroke={threshold.color || '#b89b63'}
+              strokeWidth="1"
+              strokeDasharray="4 4"
             />
             <text
               x={width - pad.right}
               y={yPos(threshold.value) - 4}
               textAnchor="end"
-              className="text-[9px] font-medium"
-              fill={threshold.color || '#f59e0b'}
+              className="text-xs font-medium"
+              fill={threshold.color || '#b89b63'}
             >
               {threshold.label}
             </text>
@@ -155,7 +154,7 @@ function SevenDayChart({ title, unit, rows, series, threshold }) {
                   y1={pad.top}
                   x2={x}
                   y2={height - pad.bottom}
-                  stroke="#334155"
+                  stroke="#525256"
                   strokeWidth="1"
                 />
               )}
@@ -169,7 +168,7 @@ function SevenDayChart({ title, unit, rows, series, threshold }) {
                     cy={y}
                     r={isHovered ? 4 : 2.6}
                     fill={s.color}
-                    stroke="#0f172a"
+                    stroke="#141415"
                     strokeWidth="1.2"
                   />
                 );
@@ -179,8 +178,8 @@ function SevenDayChart({ title, unit, rows, series, threshold }) {
                 x={x}
                 y={height - 8}
                 textAnchor="middle"
-                className={`text-[10px] font-mono ${
-                  isHovered ? 'fill-cyan-300 font-semibold' : 'fill-slate-500'
+                className={`text-xs font-mono ${
+                  isHovered ? 'fill-cyan-300 font-medium' : 'fill-slate-500'
                 }`}
               >
                 {String(r.date).slice(5)}
@@ -199,45 +198,47 @@ function SevenDayChart({ title, unit, rows, series, threshold }) {
             </g>
           );
         })}
-      </svg>
+        </svg>
+      </div>
     </div>
   );
 }
 
 export default function TrendCharts({ rows }) {
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(320px,1fr)]">
       <SevenDayChart
-        title="Tren Suhu Motor (DS18B20)"
+        title="Suhu motor"
         unit="°C"
         rows={rows}
-        threshold={{ value: 50, label: 'Batas Panas (50°C)', color: '#ef4444' }}
+        threshold={{ value: 50, label: 'Ambang 50°C', color: '#bd7773' }}
+        featured
         series={[
-          { key: 't_avg', label: 'Avg', color: '#38bdf8', decimals: 1 },
-          { key: 't_max', label: 'Max', color: '#f97316', decimals: 1, dashed: true },
+          { key: 't_avg', label: 'Rata-rata', color: '#55b6c0', decimals: 1 },
+          { key: 't_max', label: 'Maksimum', color: '#a1a1a6', decimals: 1, dashed: true },
         ]}
       />
 
       <SevenDayChart
-        title="Tren Getaran Piezo (RMS)"
+        title="Getaran piezo · RMS"
         unit="mVrms"
         rows={rows}
-        threshold={{ value: 150, label: 'Waspada (150 mVrms)', color: '#f59e0b' }}
+        threshold={{ value: 150, label: 'Ambang 150 mVrms', color: '#b89b63' }}
         series={[
-          { key: 'v_rms', label: 'RMS', color: '#a78bfa', decimals: 1 },
-          { key: 'v1_rms', label: 'P1', color: '#22d3ee', decimals: 1, dashed: true },
-          { key: 'v2_rms', label: 'P2', color: '#f472b6', decimals: 1, dashed: true },
+          { key: 'v_rms', label: 'RMS', color: '#55b6c0', decimals: 1 },
+          { key: 'v1_rms', label: 'P1', color: '#a1a1a6', decimals: 1, dashed: true },
+          { key: 'v2_rms', label: 'P2', color: '#626268', decimals: 1, dashed: true },
         ]}
       />
 
       <SevenDayChart
-        title="Tren Arus Beban Motor"
+        title="Arus beban motor"
         unit="A"
         rows={rows}
-        threshold={{ value: 2.5, label: 'Beban Berat (2.5A)', color: '#ef4444' }}
+        threshold={{ value: 2.5, label: 'Ambang 2,5 A', color: '#bd7773' }}
         series={[
-          { key: 'i_avg', label: 'I Avg', color: '#34d399', decimals: 2 },
-          { key: 'i_max', label: 'I Max', color: '#fbbf24', decimals: 2, dashed: true },
+          { key: 'i_avg', label: 'Rata-rata', color: '#55b6c0', decimals: 2 },
+          { key: 'i_max', label: 'Maksimum', color: '#a1a1a6', decimals: 2, dashed: true },
         ]}
       />
     </div>
